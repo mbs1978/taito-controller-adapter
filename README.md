@@ -1,6 +1,6 @@
 # Taito Controller Adapter
 
-Cross-platform driver, Neo-Zen GUI, virtual gamepad bridge, RetroArch integration, and telemetry sync for:
+Cross-platform driver, **Taito Cab Studio** (Neo-Zen Web/PWA GUI), virtual gamepad bridge, RetroArch integration, and live telemetry sync for:
 1. **Taito *Densha de GO!* Shinkansen Controller (`TCPP-20011`, USB `0ae4:0005`)** — across **PCSX2**, **RetroArch**, and **every console/arcade/PC train simulator system**.
 2. **Taito *Jet de GO!* PS1 Controller (`TCPP-20005` via PS1-to-USB Dongle)** — for the ***Jet de GO!* series** (PS1, PS2, PSP) and **flight simulator games** across RetroArch, PCSX2, PPSSPP, Dolphin, and PC/Mac flight sims.
 
@@ -8,9 +8,9 @@ Supported host platforms: **macOS**, **Windows**, **Linux**, and **Android** (wi
 
 ---
 
-## Neo-Zen Web/PWA GUI
+## Taito Cab Studio (Neo-Zen Web/PWA GUI)
 
-Launch the zero-dependency Neo-Zen GUI dashboard (dark frosted glass UI with soft state-reactive mood colors, live SVG speedometer dial, 22-bar gauge, ATC limit & 10-LED approach bar, door lock lamp `戸閉`, L/R rumble indicators, Shinkansen 13-notch power & 8-notch brake meters, *Jet de Go!* yoke attitude & thrust view, live button/D-pad/pedal readout, controller/profile selector, and setup actions):
+Launch **Taito Cab Studio** (zero-dependency Neo-Zen GUI dashboard with soft state-reactive mood colors, live SVG speedometer dial, 22-bar gauge, ATC limit & 10-LED approach bar, door lock lamp `戸閉`, 8 lower Shinkansen fault/status lamps & 16-car formation bar `1U–4U`, L/R rumble indicators, 13-notch power & 8-notch brake meters, *Jet de Go!* yoke attitude & thrust view, game-title & auto-detect selector, and Tailscale/LAN connection controls):
 
 ```bash
 PYTHONPATH=src python3 -m densha_shinkansen gui

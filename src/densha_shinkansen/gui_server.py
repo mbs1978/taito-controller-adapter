@@ -855,9 +855,9 @@ class BridgeController:
 
 _MANIFEST_JSON = json.dumps(
     {
-        "name": "Taito Controller Adapter",
-        "short_name": "Taito Adapter",
-        "description": "Neo-Zen controller adapter, speedometer, ATC gauges, and telemetry dashboard",
+        "name": "Taito Cab Studio",
+        "short_name": "Taito Cab",
+        "description": "Taito Controller Adapter — Taito Cab Studio Neo-Zen dashboard, live gauges, and telemetry bridge",
         "start_url": "/",
         "display": "standalone",
         "background_color": "#0b1015",
@@ -894,11 +894,11 @@ _INDEX_HTML = r"""<!DOCTYPE html>
   <meta name="theme-color" content="#0b1015" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Taito Adapter" />
+  <meta name="apple-mobile-web-app-title" content="Taito Cab" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="apple-touch-icon" href="/icon.svg" />
-  <title>Taito Controller Adapter — Neo-Zen Bridge</title>
+  <title>Taito Cab Studio — Taito Controller Adapter</title>
   <style>
     :root {
       --bg-0: #0a0f14;
@@ -1702,7 +1702,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       <div class="brand">
         <div class="brand-dot" id="statusDot"></div>
         <div>
-          <h1>Taito Controller Adapter</h1>
+          <h1>Taito Cab Studio <span style="font-size:0.74rem;font-weight:500;color:var(--muted);letter-spacing:0.06em">· Taito Controller Adapter</span></h1>
           <div class="brand-sub" id="gameBanner">Standby — Select controller &amp; game profile</div>
         </div>
       </div>
@@ -2813,7 +2813,7 @@ def run_gui_server(args: argparse.Namespace) -> int:
     ts_urls = list(ts.get("urls") or [])
 
     print("============================================================")
-    print("  Taito Controller Adapter — Neo-Zen Cross-Platform GUI")
+    print("  Taito Cab Studio — Taito Controller Adapter (Neo-Zen GUI)")
     if host_note:
         print(f"  Bind Note:       {host_note}")
     print(f"  Listening On:    {host}:{actual_port}")
