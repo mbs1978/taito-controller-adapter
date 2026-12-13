@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import densha_shinkansen.cli as cli_mod
 import densha_shinkansen.gui_server as gui_server
 from densha_shinkansen.cli import build_parser
 from densha_shinkansen.gui_server import (
@@ -17,6 +18,7 @@ from densha_shinkansen.gui_server import (
     create_gui_server,
     detect_tailscale_status,
     resolve_gui_bind_host,
+    run_gui_server,
 )
 
 
@@ -61,6 +63,64 @@ class GuiServerTests(unittest.TestCase):
 
         led_args = parser.parse_args(["led-test", "--probe-all"])
         self.assertTrue(led_args.probe_all)
+
+        gui_hl = parser.parse_args(["gui", "--headless"])
+        self.assertTrue(gui_hl.headless)
+
+        hl_args = parser.parse_args(["headless"])
+        self.assertEqual(hl_args.command, "headless")
+        self.assertEqual(hl_args.profile, "auto")
+        self.assertTrue(hl_args.auto_follow)
+        self.assertFalse(hl_args.no_gui)
+
+        hl_nogui = parser.parse_args(["headless", "--no-gui", "--no-auto-follow", "--profile", "pcsx2-shinkansen"])
+        self.assertTrue(hl_nogui.no_gui)
+        self.assertFalse(hl_nogui.auto_follow)
+        self.assertEqual(hl_nogui.profile, "pcsx2-shinkansen")
+
+    def test_headless_modes_skip_browser_and_autostart(self) -> None:
+        parser = build_parser()
+        hl_args = parser.parse_args(["headless", "--gui-host", "127.0.0.1", "--gui-port", "0"])
+
+        class _FakeServer:
+            server_address = ("127.0.0.1", 8765)
+
+            def serve_forever(self) -> None:
+                return None
+
+            def shutdown(self) -> None:
+                return None
+
+            def server_close(self) -> None:
+                return None
+
+        fake_controller = mock.MagicMock()
+        with (
+            mock.patch.object(gui_server, "create_gui_server", return_value=(_FakeServer(), fake_controller)),
+            mock.patch.object(gui_server.webbrowser, "open") as mock_browser,
+        ):
+            rc = cli_mod.cmd_headless(hl_args)
+            self.assertEqual(rc, 0)
+            mock_browser.assert_not_called()
+            fake_controller.start_bridge.assert_called_once()
+            self.assertEqual(fake_controller.start_bridge.call_args.args[0]["profile_id"], "auto")
+            self.assertTrue(fake_controller.start_bridge.call_args.args[0]["auto_follow"])
+
+        # Pure headless --no-gui skips HTTP server completely and dispatches cmd_bridge
+        nogui_args = parser.parse_args(["headless", "--no-gui", "--no-auto-follow", "--profile", "pcsx2-shinkansen"])
+        with mock.patch.object(cli_mod, "cmd_bridge", return_value=0) as mock_bridge:
+            rc2 = cli_mod.cmd_headless(nogui_args)
+            self.assertEqual(rc2, 0)
+            mock_bridge.assert_called_once()
+
+        # Verify run_gui_server with headless=True suppresses browser even when SSH_CONNECTION is unset
+        with (
+            mock.patch.object(gui_server, "create_gui_server", return_value=(_FakeServer(), fake_controller)),
+            mock.patch.object(gui_server.webbrowser, "open") as mock_browser2,
+        ):
+            rc3 = run_gui_server(parser.parse_args(["gui", "--headless", "--gui-host", "127.0.0.1", "--gui-port", "0"]))
+            self.assertEqual(rc3, 0)
+            mock_browser2.assert_not_called()
 
     def test_compute_panel_indicators_transitions(self) -> None:
         idle = compute_panel_indicators({"running": False, "error": "", "input": {}, "leds": {}})

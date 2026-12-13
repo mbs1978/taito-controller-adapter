@@ -27,6 +27,22 @@ PYTHONPATH=src python3 -m densha_shinkansen gui
 
 *(The classic terminal menu remains available via `PYTHONPATH=src python3 -m densha_shinkansen menu`.)*
 
+### Headless & Background Mode
+
+Run without opening a browser window (auto-detects your running emulator/game, switches automatically as you change games, and handles `SIGTERM`/`SIGINT` cleanly for SSH, Linux servers, SteamOS, or launchd/systemd):
+
+```bash
+# Headless bridge + remote Taito Cab Studio web/Tailscale telemetry (no browser popup)
+PYTHONPATH=src python3 -m densha_shinkansen headless
+# Equivalent using gui flags:
+PYTHONPATH=src python3 -m densha_shinkansen gui --headless
+
+# Pure headless bridge daemon with no HTTP server at all
+PYTHONPATH=src python3 -m densha_shinkansen headless --no-gui
+```
+
+You can also pass `--headless` to `Start Taito Controller Adapter.command` (or `scripts\Start-Taito-Controller-Adapter.bat --headless`).
+
 ---
 
 ## Architecture & Platform Backends

@@ -21,4 +21,7 @@ echo "Requesting Android USB permission for $USB_DEV..."
 if [ "$PROFILE" = "gui" ]; then
   exec termux-usb -r -E -e "PYTHONPATH=$PROJECT_DIR/src python3 -m densha_shinkansen gui --backend retroarch-udp --retroarch-host $HOST --usb-fd \$TERMUX_USB_FD -v" "$USB_DEV"
 fi
+if [ "$PROFILE" = "headless" ]; then
+  exec termux-usb -r -E -e "PYTHONPATH=$PROJECT_DIR/src python3 -m densha_shinkansen headless --backend retroarch-udp --retroarch-host $HOST --usb-fd \$TERMUX_USB_FD -v" "$USB_DEV"
+fi
 exec termux-usb -r -E -e "PYTHONPATH=$PROJECT_DIR/src python3 -m densha_shinkansen bridge --profile $PROFILE --backend retroarch-udp --retroarch-host $HOST --usb-fd \$TERMUX_USB_FD -v" "$USB_DEV"

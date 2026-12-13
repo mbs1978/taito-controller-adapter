@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import queue
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -2799,12 +2800,15 @@ def create_gui_server(
 
 
 def run_gui_server(args: argparse.Namespace) -> int:
-    """Start the Neo-Zen Web/PWA GUI server and optionally open the default browser."""
+    """Start the Neo-Zen Web/PWA GUI server (or headless daemon) and optionally open the browser."""
     raw_host = str(getattr(args, "gui_host", DEFAULT_GUI_HOST))
     host, host_note = resolve_gui_bind_host(raw_host)
     port = int(getattr(args, "gui_port", DEFAULT_GUI_PORT))
     read_only = bool(getattr(args, "gui_read_only", False))
-    open_browser = not bool(getattr(args, "no_browser", False))
+    headless = bool(getattr(args, "headless", False))
+    auto_start = headless or bool(getattr(args, "auto_start", False))
+    auto_follow = headless or bool(getattr(args, "auto_follow", False))
+    open_browser = not (headless or bool(getattr(args, "no_browser", False)))
 
     server, controller = create_gui_server(host=host, port=port, base_args=args, read_only=read_only)
     actual_port = server.server_address[1]
@@ -2812,8 +2816,31 @@ def run_gui_server(args: argparse.Namespace) -> int:
     ts = detect_tailscale_status(actual_port)
     ts_urls = list(ts.get("urls") or [])
 
+    if auto_start:
+        controller.start_bridge(
+            {
+                "profile_id": getattr(args, "profile", "auto"),
+                "controller": getattr(args, "controller", "auto"),
+                "backend": getattr(args, "backend", "auto"),
+                "retroarch_host": getattr(args, "retroarch_host", "127.0.0.1"),
+                "retroarch_port": getattr(args, "retroarch_port", 55400),
+                "retroarch_cmd_host": getattr(args, "retroarch_cmd_host", "127.0.0.1"),
+                "retroarch_cmd_port": getattr(args, "retroarch_cmd_port", 55355),
+                "leds": getattr(args, "leds", True),
+                "rumble": not bool(getattr(args, "no_rumble", False)),
+                "pedal_as_c": not bool(getattr(args, "no_pedal_c", False)),
+                "pulse_ms": getattr(args, "pulse_ms", 70.0),
+                "gap_ms": getattr(args, "gap_ms", 65.0),
+                "debounce_ms": getattr(args, "debounce_ms", None),
+                "bounce_ms": getattr(args, "bounce_ms", None),
+                "auto_follow": auto_follow,
+            }
+        )
+
     print("============================================================")
     print("  Taito Cab Studio — Taito Controller Adapter (Neo-Zen GUI)")
+    if headless:
+        print("  Run Mode:        Headless (no browser; remote dashboard active)")
     if host_note:
         print(f"  Bind Note:       {host_note}")
     print(f"  Listening On:    {host}:{actual_port}")
@@ -2832,6 +2859,13 @@ def run_gui_server(args: argparse.Namespace) -> int:
     print("  Press Ctrl+C to stop.")
     print("============================================================", flush=True)
 
+    prev_sigterm = None
+    if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
+        def _on_sigterm(_signum: int, _frame: object) -> None:
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+
     if open_browser and os.environ.get("SSH_CONNECTION") is None:
         threading.Timer(0.25, lambda: webbrowser.open(urls[0])).start()
 
@@ -2840,6 +2874,8 @@ def run_gui_server(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         print("\nStopping GUI...")
     finally:
+        if prev_sigterm is not None and hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, prev_sigterm)
         controller.stop_bridge()
         server.server_close()
     return 0

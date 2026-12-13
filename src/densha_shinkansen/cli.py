@@ -8,6 +8,7 @@ from dataclasses import replace
 import os
 from pathlib import Path
 import queue
+import signal
 import sys
 import threading
 import time
@@ -1126,6 +1127,94 @@ def cmd_gui(args: argparse.Namespace) -> int:
     return run_gui_server(args)
 
 
+def _run_headless_no_gui(args: argparse.Namespace) -> int:
+    stop_event = threading.Event()
+    prev_sigterm = None
+    if hasattr(signal, "SIGTERM") and threading.current_thread() is threading.main_thread():
+        def _on_sigterm(_signum: int, _frame: object) -> None:
+            stop_event.set()
+
+        prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+
+    try:
+        auto_follow = bool(getattr(args, "auto_follow", False))
+        while not stop_event.is_set():
+            cycle_stop = threading.Event()
+            bridge_done = threading.Event()
+            rc_box: list[int] = [0]
+
+            def _runner() -> None:
+                try:
+                    rc_box[0] = cmd_bridge(args, stop_event=cycle_stop)
+                finally:
+                    bridge_done.set()
+
+            thread = threading.Thread(target=_runner, daemon=True)
+            thread.start()
+
+            if auto_follow:
+                last_prof = str(getattr(args, "profile", "auto")).lower()
+                while not bridge_done.wait(timeout=2.0):
+                    if stop_event.is_set():
+                        cycle_stop.set()
+                        break
+                    det = detect_active_emulator_and_game(
+                        controller=getattr(args, "controller", "auto"),
+                        pine_slot=getattr(args, "pine_slot", PINE_DEFAULT_SLOT),
+                        pine_socket=getattr(args, "pine_socket", None),
+                        retroarch_cmd_host=getattr(args, "retroarch_cmd_host", DEFAULT_RETROARCH_CMD_HOST),
+                        retroarch_cmd_port=getattr(args, "retroarch_cmd_port", DEFAULT_RETROARCH_CMD_PORT),
+                    )
+                    new_prof = det.get("matched_profile_id")
+                    if (
+                        det.get("confidence") in ("ipc", "retroarch_udp")
+                        and isinstance(new_prof, str)
+                        and new_prof
+                        and new_prof != last_prof
+                    ):
+                        args = replace_bridge_args(args, profile=new_prof)
+                        last_prof = new_prof
+                        cycle_stop.set()
+                        break
+                thread.join(timeout=2.5)
+                if not stop_event.is_set() and cycle_stop.is_set():
+                    continue
+                return rc_box[0]
+
+            try:
+                while not bridge_done.wait(timeout=0.5):
+                    if stop_event.is_set():
+                        cycle_stop.set()
+                        break
+            except KeyboardInterrupt:
+                stop_event.set()
+                cycle_stop.set()
+            thread.join(timeout=2.5)
+            return rc_box[0]
+        return 0
+    finally:
+        if prev_sigterm is not None and hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, prev_sigterm)
+
+
+def cmd_headless(args: argparse.Namespace) -> int:
+    """Run headless without opening a browser: auto-start bridge and optionally keep remote GUI up."""
+    if getattr(args, "no_gui", False):
+        return _run_headless_no_gui(args)
+    hl_args = replace_bridge_args(
+        args,
+        profile=getattr(args, "profile", "auto"),
+        gui_host=getattr(args, "gui_host", "0.0.0.0"),
+        gui_port=getattr(args, "gui_port", 8765),
+        gui_read_only=getattr(args, "gui_read_only", False),
+        headless=True,
+        auto_start=True,
+        auto_follow=bool(getattr(args, "auto_follow", True)),
+        no_browser=True,
+    )
+    return cmd_gui(hl_args)
+
+
 def cmd_menu(args: argparse.Namespace) -> int:
     """Interactive terminal menu for selecting controller, system profile, and tools."""
     last_id = _load_last_profile()
@@ -1147,6 +1236,7 @@ def cmd_menu(args: argparse.Namespace) -> int:
 
         print("\n  --- Tools & Setup ---")
         print("  G) Launch Neo-Zen Web GUI (Windows / macOS / Linux / Android / iPadOS / iOS)")
+        print("  H) Run Headless Background Mode (No Browser + Auto-Detect + Tailscale Server)")
         print("  C) Calibrate Jet de Go! PS1-to-USB Dongle")
         print("  R) Export/Install RetroArch Configs (.cfg & .rmp)")
         print("  A) Launch Bridge via RetroArch Network Gamepad (UDP 55400 / Android & LAN)")
@@ -1175,6 +1265,20 @@ def cmd_menu(args: argparse.Namespace) -> int:
                 no_browser=getattr(args, "no_browser", False),
             )
             cmd_gui(g_args)
+            continue
+        if upper == "H":
+            h_args = replace_bridge_args(
+                args,
+                profile="auto",
+                gui_host=getattr(args, "gui_host", "0.0.0.0"),
+                gui_port=getattr(args, "gui_port", 8765),
+                gui_read_only=getattr(args, "gui_read_only", False),
+                headless=True,
+                auto_start=True,
+                auto_follow=True,
+                no_browser=True,
+            )
+            cmd_headless(h_args)
             continue
         if upper == "0":
             b_args = replace_bridge_args(args, profile=last_id)
@@ -1408,7 +1512,48 @@ def build_parser() -> argparse.ArgumentParser:
         help="Serve telemetry gauges/meters in view-only mode (blocks remote start/stop/config changes)",
     )
     gui.add_argument("--no-browser", action="store_true", help="Do not automatically open the local web browser")
+    gui.add_argument(
+        "--headless",
+        action="store_true",
+        help="Run headless (no browser popup, auto-start bridge, and auto-follow running emulator/game)",
+    )
+    gui.add_argument("--auto-start", action="store_true", help="Automatically start bridging on server startup")
+    gui.add_argument(
+        "--auto-follow",
+        action="store_true",
+        help="Automatically switch bridge profile when PCSX2/RetroArch loads a different game",
+    )
     gui.set_defaults(func=cmd_gui)
+
+    hl = sub.add_parser(
+        "headless",
+        help="Run headless daemon (no browser; auto-detects emulator/game & keeps remote Taito Cab Studio active unless --no-gui)",
+    )
+    _add_common_bridge_args(hl)
+    hl.set_defaults(profile="auto", auto_follow=True)
+    hl.add_argument(
+        "--gui-host",
+        default="0.0.0.0",
+        help="HTTP bind address: 0.0.0.0 (LAN+Tailscale), 'tailscale' (auto Tailscale IPv4), 127.0.0.1, or explicit IP",
+    )
+    hl.add_argument("--gui-port", type=int, default=8765, help="HTTP port for remote GUI viewers (default: 8765)")
+    hl.add_argument(
+        "--gui-read-only",
+        action="store_true",
+        help="Serve remote GUI viewers in read-only mode",
+    )
+    hl.add_argument(
+        "--no-gui",
+        action="store_true",
+        help="Pure headless bridge daemon without starting the HTTP/SSE web server",
+    )
+    hl.add_argument(
+        "--no-auto-follow",
+        dest="auto_follow",
+        action="store_false",
+        help="Disable automatic profile switching while running headless",
+    )
+    hl.set_defaults(func=cmd_headless)
 
     profs = sub.add_parser("profiles", help="List all supported train and flight simulator profiles")
     profs.set_defaults(func=cmd_profiles)

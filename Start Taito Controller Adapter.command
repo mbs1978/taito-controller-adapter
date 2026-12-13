@@ -47,11 +47,17 @@ if ! pgrep -x OpenJoystickDriver >/dev/null 2>&1; then
   done
 fi
 
-echo "Starting Taito Controller Adapter Neo-Zen GUI..."
-echo "Keep this window open while playing. Press Ctrl+C to stop."
-echo ""
-
-PYTHONPATH="$PROJECT_DIR/src" "$PYTHON_BIN" -m densha_shinkansen gui -v
+if [ "${1:-}" = "--headless" ] || [ "${TAITO_HEADLESS:-0}" = "1" ]; then
+  echo "Starting Taito Controller Adapter in headless mode..."
+  echo "Remote dashboard stays available over LAN/Tailscale without opening a browser."
+  echo ""
+  PYTHONPATH="$PROJECT_DIR/src" "$PYTHON_BIN" -m densha_shinkansen headless -v
+else
+  echo "Starting Taito Controller Adapter Neo-Zen GUI..."
+  echo "Keep this window open while playing. Press Ctrl+C to stop."
+  echo ""
+  PYTHONPATH="$PROJECT_DIR/src" "$PYTHON_BIN" -m densha_shinkansen gui -v
+fi
 status=$?
 
 if [ "$status" -ne 0 ]; then
