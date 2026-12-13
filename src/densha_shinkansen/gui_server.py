@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
@@ -605,21 +606,31 @@ class BridgeController:
         self._broadcast({"type": "snapshot", "state": snap})
 
         def _worker() -> None:
-            rc = cmd_bridge(b_args, stop_event=stop_ev, on_event=self._handle_bridge_event)
+            try:
+                rc = cmd_bridge(b_args, stop_event=stop_ev, on_event=self._handle_bridge_event)
+            except Exception as exc:
+                rc = 1
+                with self._lock:
+                    if self._stop_event is stop_ev:
+                        self._state["error"] = str(exc)
             with self._lock:
                 if self._stop_event is stop_ev:
                     self._state["running"] = False
                     if rc != 0 and not self._state.get("error"):
                         self._state["error"] = f"Bridge exited with status {rc}"
+                self._state["panel"] = compute_panel_indicators(self._state)
                 final_snap = json.loads(json.dumps(self._state))
             self._broadcast({"type": "snapshot", "state": final_snap})
 
         def _auto_follow_loop() -> None:
             while not stop_ev.wait(2.5):
-                det = self.detect_now(
-                    controller=controller_sel,
-                    retroarch_cmd_host=str(overrides["retroarch_cmd_host"]),
-                )
+                try:
+                    det = self.detect_now(
+                        controller=controller_sel,
+                        retroarch_cmd_host=str(overrides["retroarch_cmd_host"]),
+                    )
+                except Exception:
+                    continue
                 if det.get("confidence") not in ("ipc", "retroarch_udp"):
                     continue
                 new_prof = det.get("matched_profile_id")
@@ -2632,22 +2643,28 @@ def make_gui_handler(controller: BridgeController, port: int):
             return
 
         def _send_bytes(self, status: int, content_type: str, data: bytes) -> None:
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+                return
 
         def do_OPTIONS(self) -> None:
-            self.send_response(HTTPStatus.NO_CONTENT)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            self.end_headers()
+            try:
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                self.end_headers()
+            except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+                return
 
         def _send_json(self, status: int, payload: object) -> None:
             self._send_bytes(status, "application/json; charset=utf-8", json.dumps(payload, default=str).encode("utf-8"))
@@ -2696,15 +2713,16 @@ def make_gui_handler(controller: BridgeController, port: int):
                 self._send_json(HTTPStatus.OK, controller.run_setup_check())
                 return
             if path == "/api/events":
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("Connection", "keep-alive")
-                self.send_header("Access-Control-Allow-Origin", "*")
-                self.end_headers()
-                q = controller.subscribe()
+                q = None
                 idle_ticks = 0
                 try:
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("Connection", "keep-alive")
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.end_headers()
+                    q = controller.subscribe()
                     while True:
                         try:
                             msg = q.get(timeout=1.0)
@@ -2717,10 +2735,11 @@ def make_gui_handler(controller: BridgeController, port: int):
                                 idle_ticks = 0
                                 self.wfile.write(b": keepalive\n\n")
                                 self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError, OSError):
+                except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                     pass
                 finally:
-                    controller.unsubscribe(q)
+                    if q is not None:
+                        controller.unsubscribe(q)
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown path: {path}"})
 
@@ -2785,6 +2804,24 @@ def make_gui_handler(controller: BridgeController, port: int):
     return GuiRequestHandler
 
 
+class _GuiHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer that suppresses noisy tracebacks on benign client socket resets."""
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        exc = sys.exc_info()[1]
+        benign_errnos = {
+            errno.EPIPE,
+            errno.ECONNRESET,
+            getattr(errno, "ECONNABORTED", errno.ECONNRESET),
+            errno.ETIMEDOUT,
+        }
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, TimeoutError, EOFError)):
+            return
+        if isinstance(exc, OSError) and exc.errno in benign_errnos:
+            return
+        super().handle_error(request, client_address)
+
+
 def create_gui_server(
     host: str = DEFAULT_GUI_HOST,
     port: int = DEFAULT_GUI_PORT,
@@ -2794,7 +2831,7 @@ def create_gui_server(
 ) -> tuple[ThreadingHTTPServer, BridgeController]:
     """Create the Neo-Zen Web/PWA GUI HTTP server and controller."""
     controller = BridgeController(base_args=base_args, read_only=read_only, listen_host=host)
-    server = ThreadingHTTPServer((host, port), make_gui_handler(controller, port))
+    server = _GuiHTTPServer((host, port), make_gui_handler(controller, port))
     server.daemon_threads = True
     return server, controller
 

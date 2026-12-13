@@ -80,6 +80,25 @@ def list_running_processes() -> list[str]:
     return names
 
 
+def _normalize_proc_stem(proc_name: str) -> str:
+    base = os.path.basename(proc_name.strip().lower())
+    for ext in (".exe", ".app", ".bin"):
+        if base.endswith(ext):
+            base = base[: -len(ext)]
+    return base
+
+
+def _process_matches_needle(proc_name: str, needle: str) -> bool:
+    stem = _normalize_proc_stem(proc_name)
+    if stem == needle:
+        return True
+    if stem.startswith(needle):
+        rest = stem[len(needle) :]
+        # Allow versioned/variant binary suffixes like pcsx2-qt, pcsx2x64, dolphin-emu, mame64, ppssppsdl
+        return rest[0] in ("-", "_", ".", " ", "x") or rest[0].isdigit() or rest in ("emu", "sdl", "qt", "headless", "nogui")
+    return False
+
+
 def detect_running_emulators(
     processes: list[str] | None = None,
     *,
@@ -91,7 +110,7 @@ def detect_running_emulators(
     seen: set[str] = set()
     for needles, label, train_prof, jet_prof in _PROCESS_RULES:
         for pname in procs:
-            if any(n in pname for n in needles):
+            if any(_process_matches_needle(pname, n) for n in needles):
                 if label not in seen:
                     seen.add(label)
                     found.append(

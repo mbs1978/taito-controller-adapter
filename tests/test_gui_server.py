@@ -122,6 +122,19 @@ class GuiServerTests(unittest.TestCase):
             self.assertEqual(rc3, 0)
             mock_browser2.assert_not_called()
 
+    def test_gui_http_server_suppresses_benign_socket_reset_errors(self) -> None:
+        server, controller = create_gui_server(host="127.0.0.1", port=0)
+        try:
+            with mock.patch("sys.stderr") as mock_stderr:
+                try:
+                    raise ConnectionResetError(54, "Connection reset by peer")
+                except ConnectionResetError:
+                    server.handle_error(None, ("127.0.0.1", 12345))
+                mock_stderr.write.assert_not_called()
+        finally:
+            controller.stop_bridge()
+            server.server_close()
+
     def test_compute_panel_indicators_transitions(self) -> None:
         idle = compute_panel_indicators({"running": False, "error": "", "input": {}, "leds": {}})
         self.assertEqual(idle["lamps"]["junbi_miryou"], "blink-amber")

@@ -124,9 +124,19 @@ class EmulatorDetectTests(unittest.TestCase):
         self.assertEqual(det_wii["matched_profile_id"], "retroarch-wii")
 
     def test_detect_process_fallback_and_system_inference(self) -> None:
-        procs = detect_running_emulators(["Finder", "Dolphin", "PPSSPP"], controller="shinkansen")
+        procs = detect_running_emulators(
+            ["Finder", "AppleCredentialManagerDaemon", "Dolphin", "PPSSPP"],
+            controller="shinkansen",
+        )
         self.assertEqual([p["emulator"] for p in procs], ["Dolphin", "PPSSPP"])
         self.assertEqual(procs[0]["profile_id"], "retroarch-wii")
+
+        # Verify stem matching handles binaries cleanly without matching macOS system daemons
+        self.assertEqual(detect_running_emulators(["AppleCredentialManagerDaemon"]), [])
+        self.assertEqual(
+            [p["emulator"] for p in detect_running_emulators(["pcsx2-qt", "eden.exe"])],
+            ["PCSX2", "Ryujinx / Switch"],
+        )
 
         det_proc = detect_active_emulator_and_game(
             processes=["RPCS3"],
