@@ -275,6 +275,21 @@ class GuiServerTests(unittest.TestCase):
                         "btnAutoDetect",
                         "chkAutoFollow",
                         "emuPill",
+                        "shinkansenDeckWrap",
+                        "shinkansenMockSvg",
+                        "mockPowerGrip",
+                        "mockBrakeGrip",
+                        "mockDpadUp",
+                        "mockBtnD",
+                        "mockBtnA",
+                        "mockBtnB",
+                        "mockBtnC",
+                        "mockBtnSelect",
+                        "mockBtnStart",
+                        "mockPedal",
+                        "cluster-cross",
+                        "cluster-diamond",
+                        "LAST_STATE",
                     ):
                         self.assertIn(lid, html)
 
@@ -502,6 +517,32 @@ class GuiServerTests(unittest.TestCase):
                     controller.stop_bridge()
                     server.shutdown()
                     server.server_close()
+
+    def test_run_led_test_pauses_and_resumes_active_bridge(self) -> None:
+        controller = gui_server.BridgeController()
+        controller._state["running"] = True
+        controller._last_start_params = {"profile_id": "pcsx2-shinkansen", "backend": "ojd"}
+
+        called: dict[str, object] = {}
+
+        def fake_cmd_led_test(args, *, on_ready=None):
+            called["on_ready"] = on_ready is not None
+            if on_ready is not None:
+                on_ready()
+            return 0
+
+        with (
+            mock.patch.object(controller, "stop_bridge") as stop_mock,
+            mock.patch.object(controller, "start_bridge") as start_mock,
+            mock.patch("densha_shinkansen.cli.cmd_led_test", side_effect=fake_cmd_led_test),
+        ):
+            res = controller.run_led_test(probe_all=False)
+
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["resumed"])
+        self.assertTrue(called["on_ready"])
+        stop_mock.assert_called_once()
+        start_mock.assert_called_once_with({"profile_id": "pcsx2-shinkansen", "backend": "ojd"})
 
 
 if __name__ == "__main__":

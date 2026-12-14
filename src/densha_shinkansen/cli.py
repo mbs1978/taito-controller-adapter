@@ -562,7 +562,9 @@ def _resolve_ojd_persona(args: argparse.Namespace, profile: ControllerProfile) -
     requested = getattr(args, "persona", "auto")
     if requested and requested != "auto":
         return str(requested)
-    return profile.ojd_persona or "DualSenseCompatible"
+    # Default to SDLCompatible (Xbox Wireless Controller) so macOS PCSX2/SDL3 avoids
+    # HIDAPI DualSense Enhanced/PlayerLED hot-unplug crashes while keeping SDL-0 bindings identical.
+    return profile.ojd_persona or "SDLCompatible"
 
 
 def _build_backend_from_args(args: argparse.Namespace, profile: ControllerProfile):
@@ -787,6 +789,11 @@ def _bridge_shinkansen(
                     if led_thread is not None:
                         led_thread.join(timeout=1.0)
                     led_sync.close(dev)
+                try:
+                    pad.send_snapshot(GamepadSnapshot())
+                    time.sleep(0.03)
+                except (RuntimeError, OSError, OJDError):
+                    pass
     except KeyboardInterrupt:
         print("\nBridge stopped.")
     except (FileNotFoundError, RuntimeError, LibUSBError, OJDError, OSError) as exc:
@@ -841,35 +848,42 @@ def _bridge_jet(
             pad.send_snapshot(GamepadSnapshot())
             last_tx = time.monotonic()
 
-            while stop_event is None or not stop_event.is_set():
-                now = time.monotonic()
-                raw_sample = reader.poll()
-                if raw_sample is not None:
-                    jet_state = raw_sample.to_jet_state(cal)
-                    if throttle_stepper is not None:
-                        throttle_stepper.update_target(jet_state.throttle, now=now)
-                    snapshot = build_jet_snapshot(
-                        jet_state,
-                        profile,
-                        throttle_stepper=throttle_stepper,
-                        throttle_mode=args.jet_throttle_mode,
-                        now=now,
-                    )
-                    if snapshot != last_snapshot:
-                        pad.send_snapshot(snapshot)
-                        last_snapshot = snapshot
-                        last_tx = now
-                        if args.verbose:
-                            print(_format_jet_state(jet_state), flush=True)
-                        if on_event is not None:
-                            on_event({"type": "input", "input": _jet_state_to_dict(jet_state)})
+            try:
+                while stop_event is None or not stop_event.is_set():
+                    now = time.monotonic()
+                    raw_sample = reader.poll()
+                    if raw_sample is not None:
+                        jet_state = raw_sample.to_jet_state(cal)
+                        if throttle_stepper is not None:
+                            throttle_stepper.update_target(jet_state.throttle, now=now)
+                        snapshot = build_jet_snapshot(
+                            jet_state,
+                            profile,
+                            throttle_stepper=throttle_stepper,
+                            throttle_mode=args.jet_throttle_mode,
+                            now=now,
+                        )
+                        if snapshot != last_snapshot:
+                            pad.send_snapshot(snapshot)
+                            last_snapshot = snapshot
+                            last_tx = now
+                            if args.verbose:
+                                print(_format_jet_state(jet_state), flush=True)
+                            if on_event is not None:
+                                on_event({"type": "input", "input": _jet_state_to_dict(jet_state)})
+                        elif (now - last_tx) >= keepalive_interval:
+                            pad.send_keepalive()
+                            last_tx = now
                     elif (now - last_tx) >= keepalive_interval:
                         pad.send_keepalive()
                         last_tx = now
-                elif (now - last_tx) >= keepalive_interval:
-                    pad.send_keepalive()
-                    last_tx = now
-                time.sleep(0.01)
+                    time.sleep(0.01)
+            finally:
+                try:
+                    pad.send_snapshot(GamepadSnapshot())
+                    time.sleep(0.03)
+                except (RuntimeError, OSError, OJDError):
+                    pass
     except KeyboardInterrupt:
         print("\nBridge stopped.")
     except (RuntimeError, OJDError, OSError) as exc:
@@ -936,10 +950,16 @@ def cmd_bridge(
     return _bridge_shinkansen(args, profile, stop_event=stop_event, on_event=on_event)
 
 
-def cmd_led_test(args: argparse.Namespace) -> int:
+def cmd_led_test(
+    args: argparse.Namespace,
+    *,
+    on_ready: Callable[[], None] | None = None,
+) -> int:
     """Sweep the Shinkansen controller's 7-segment displays, LED bars, door lamp, and optional rumble."""
     try:
         with ShinkansenUSBDevice(usb_fd=args.usb_fd) as dev:
+            if on_ready is not None:
+                on_ready()
             print(f"Testing LED panel on {VENDOR_ID:04x}:{PRODUCT_ID:04x}...")
             try:
                 for step in range(0, 23):

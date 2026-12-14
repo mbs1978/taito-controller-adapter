@@ -340,9 +340,11 @@ class BridgeController:
         from .cli import _load_last_profile
 
         self._lock = threading.Lock()
+        self._led_test_lock = threading.Lock()
         self._subscribers: set[queue.Queue[str]] = set()
         self._thread: threading.Thread | None = None
         self._stop_event: threading.Event | None = None
+        self._last_start_params: dict[str, object] | None = None
         self._base_args = base_args or argparse.Namespace()
         self._read_only = read_only
         self._listen_host = listen_host
@@ -592,6 +594,7 @@ class BridgeController:
         active_controller = profile.controller if controller_sel == "auto" else controller_sel
 
         with self._lock:
+            self._last_start_params = dict(params)
             self._stop_event = stop_ev
             self._state["running"] = True
             self._state["controller"] = active_controller
@@ -657,38 +660,64 @@ class BridgeController:
     def run_led_test(self, *, probe_all: bool = False) -> dict[str, object]:
         from .cli import cmd_led_test
 
-        with self._lock:
-            if self._state["running"]:
-                return {"ok": False, "message": "Stop the active bridge before running hardware LED test."}
-            test_snap = json.loads(json.dumps(self._state))
-            test_snap["leds"] = {
-                "speedometer": 300,
-                "atc_limit": 270,
-                "speed_gauge": 22,
-                "limit_approach": 10,
-                "door_lamp": True,
-                "left_rumble": False,
-                "right_rumble": False,
-            }
-            test_snap["panel"] = compute_panel_indicators(test_snap, lamp_test=True)
-        self._broadcast({"type": "snapshot", "state": test_snap})
-
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            rc = cmd_led_test(
-                argparse.Namespace(
-                    rumble=not probe_all,
-                    probe_all=probe_all,
-                    step_delay=0.05,
-                    usb_fd=getattr(self._base_args, "usb_fd", None),
+        with self._led_test_lock:
+            with self._lock:
+                was_running = bool(self._state["running"])
+                resume_params: dict[str, object] | None = (
+                    dict(self._last_start_params)
+                    if self._last_start_params is not None
+                    else {
+                        "profile_id": self._state.get("profile_id") or "pcsx2-shinkansen",
+                        "controller": self._state.get("controller") or "auto",
+                        "auto_follow": bool(self._state.get("auto_follow", False)),
+                        "game_id": self._state.get("game_id") or "",
+                        "backend": self._state.get("backend") or "auto",
+                    }
                 )
-            )
-        with self._lock:
-            self._state["panel"] = compute_panel_indicators(self._state)
-            restored_snap = json.loads(json.dumps(self._state))
-        self._broadcast({"type": "snapshot", "state": restored_snap})
-        msg = buf.getvalue().strip() or ("LED sweep completed." if rc == 0 else "LED test failed.")
-        return {"ok": rc == 0, "message": msg}
+            if was_running:
+                self.stop_bridge()
+                time.sleep(0.06)
+
+            with self._lock:
+                test_snap = json.loads(json.dumps(self._state))
+                test_snap["leds"] = {
+                    "speedometer": 300,
+                    "atc_limit": 270,
+                    "speed_gauge": 22,
+                    "limit_approach": 10,
+                    "door_lamp": True,
+                    "left_rumble": not probe_all,
+                    "right_rumble": not probe_all,
+                }
+                test_snap["panel"] = compute_panel_indicators(test_snap, lamp_test=True)
+
+            def _broadcast_ready() -> None:
+                self._broadcast({"type": "snapshot", "state": test_snap})
+
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    rc = cmd_led_test(
+                        argparse.Namespace(
+                            rumble=not probe_all,
+                            probe_all=probe_all,
+                            step_delay=0.05,
+                            usb_fd=getattr(self._base_args, "usb_fd", None),
+                        ),
+                        on_ready=_broadcast_ready,
+                    )
+            finally:
+                with self._lock:
+                    self._state["panel"] = compute_panel_indicators(self._state)
+                    restored_snap = json.loads(json.dumps(self._state))
+                self._broadcast({"type": "snapshot", "state": restored_snap})
+                if was_running and resume_params is not None:
+                    self.start_bridge(resume_params)
+
+            msg = buf.getvalue().strip() or ("LED sweep completed." if rc == 0 else "LED test failed.")
+            if was_running and rc == 0:
+                msg = f"{msg} (Bridge paused and resumed automatically.)"
+            return {"ok": rc == 0, "message": msg, "resumed": was_running}
 
     def run_setup_check(self) -> dict[str, object]:
         from .cli import cmd_setup_check
@@ -1706,6 +1735,103 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       color: var(--accent);
       text-shadow: 0 0 8px var(--glow);
     }
+
+    /* Interactive Controller Mock Deck (TCPP-20011) */
+    .deck-wrap {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(8, 12, 17, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .deck-svg {
+      display: block;
+      width: 100%;
+      max-width: 660px;
+      height: auto;
+      margin: 6px auto 0;
+      user-select: none;
+    }
+    .deck-handle { transition: transform 0.11s ease-out; }
+    .deck-key rect, .deck-key polygon, .deck-key circle {
+      transition: fill 0.12s ease, stroke 0.12s ease, filter 0.12s ease;
+    }
+    .deck-key text {
+      transition: fill 0.12s ease;
+      pointer-events: none;
+    }
+    .deck-key.active rect,
+    .deck-key.active polygon,
+    .deck-key.active circle {
+      fill: var(--accent);
+      stroke: #e6fff8;
+      filter: drop-shadow(0 0 6px rgba(104, 197, 168, 0.75));
+    }
+    .deck-key.active text {
+      fill: #071317;
+      font-weight: 800;
+    }
+    .deck-pedal { transition: transform 0.1s ease, filter 0.12s ease; }
+    .deck-pedal.active {
+      transform: translateY(3px);
+      filter: drop-shadow(0 0 8px rgba(104, 197, 168, 0.75));
+    }
+    .deck-pedal.active rect.pedal-face {
+      fill: var(--accent);
+      stroke: #e6fff8;
+    }
+
+    /* Spatial button clusters matching controller layout */
+    .btn-spatial {
+      display: grid;
+      grid-template-columns: auto auto auto;
+      justify-content: center;
+      align-items: center;
+      gap: 20px;
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(8, 12, 17, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    @media (max-width: 600px) {
+      .btn-spatial { grid-template-columns: 1fr; justify-items: center; gap: 12px; }
+    }
+    .cluster-cross {
+      display: grid;
+      grid-template-columns: repeat(3, 40px);
+      grid-template-rows: repeat(3, 30px);
+      gap: 4px;
+      align-items: center;
+      justify-items: center;
+    }
+    .cluster-cross .pos-up    { grid-column: 2; grid-row: 1; }
+    .cluster-cross .pos-left  { grid-column: 1; grid-row: 2; }
+    .cluster-cross .pos-ctr   { grid-column: 2; grid-row: 2; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.12); }
+    .cluster-cross .pos-right { grid-column: 3; grid-row: 2; }
+    .cluster-cross .pos-down  { grid-column: 2; grid-row: 3; }
+    .cluster-sys {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .cluster-sys-row {
+      display: flex;
+      gap: 8px;
+    }
+    .cluster-diamond {
+      display: grid;
+      grid-template-columns: repeat(3, 38px);
+      grid-template-rows: repeat(3, 30px);
+      gap: 4px;
+      align-items: center;
+      justify-items: center;
+    }
+    .cluster-diamond .pos-d { grid-column: 2; grid-row: 1; }
+    .cluster-diamond .pos-a { grid-column: 1; grid-row: 2; }
+    .cluster-diamond .pos-c { grid-column: 3; grid-row: 2; }
+    .cluster-diamond .pos-b { grid-column: 2; grid-row: 3; }
   </style>
 </head>
 <body data-mood="coast">
@@ -1844,7 +1970,145 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div class="btn-matrix" id="buttonMatrix"></div>
+        <!-- Interactive Physical Shinkansen Controller Mockup (TCPP-20011) -->
+        <div class="deck-wrap" id="shinkansenDeckWrap">
+          <div class="subpanel-head">
+            <span class="stat-label">Controller Layout · Shinkansen TCPP-20011 (Live Mirror)</span>
+            <span class="stat-label" style="opacity:0.75">Power · D-Pad · Select/Start · D/A/B/C · Brake · Pedal</span>
+          </div>
+          <svg class="deck-svg" id="shinkansenMockSvg" viewBox="0 0 640 374" aria-label="Taito Shinkansen Controller Physical Layout">
+            <defs>
+              <linearGradient id="deckBodyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#5d82ba" />
+                <stop offset="82%" stop-color="#456598" />
+                <stop offset="100%" stop-color="#2c446c" />
+              </linearGradient>
+              <linearGradient id="bezelGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#29303b" />
+                <stop offset="100%" stop-color="#171b22" />
+              </linearGradient>
+            </defs>
+
+            <!-- Horn Foot Pedal (bottom-left beneath Power handle) -->
+            <g class="deck-pedal" id="mockPedal">
+              <rect x="46" y="330" width="76" height="36" rx="8" fill="#2c4268" stroke="#4f6d9e" stroke-width="1.5" />
+              <rect class="pedal-face" x="54" y="336" width="60" height="24" rx="5" fill="#4669a3" stroke="#7c9fd4" stroke-width="1" />
+              <line x1="60" y1="342" x2="108" y2="342" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+              <line x1="60" y1="347" x2="108" y2="347" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+              <line x1="60" y1="352" x2="108" y2="352" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+              <text x="84" y="372" text-anchor="middle" font-size="8.5" fill="#9fb2ae" font-family="ui-monospace, monospace">HORN PEDAL</text>
+            </g>
+
+            <!-- Upper Charcoal Telemetry Console -->
+            <rect x="28" y="8" width="584" height="126" rx="14" fill="url(#bezelGrad)" stroke="#4c648e" stroke-width="3" />
+            <!-- Pocket Watch Recess (Upper Left) -->
+            <circle cx="88" cy="70" r="40" fill="#0d1117" stroke="#364152" stroke-width="2" />
+            <circle cx="88" cy="70" r="26" fill="none" stroke="rgba(230,172,86,0.28)" stroke-width="1.5" stroke-dasharray="3 3" />
+            <text x="88" y="73" text-anchor="middle" font-size="8" fill="#6b7d80" font-family="ui-monospace, monospace">WATCH</text>
+
+            <!-- Telemetry Glass Display Window -->
+            <rect x="148" y="16" width="346" height="110" rx="8" fill="#070a0e" stroke="#384454" stroke-width="1.5" />
+            <g id="mockSpeedBars"></g>
+            <!-- ATC Ring + Value -->
+            <circle cx="204" cy="64" r="20" fill="#0d131a" stroke="#2c3a47" stroke-width="2.5" id="mockAtcRing" />
+            <text x="204" y="68" text-anchor="middle" font-size="12" font-weight="700" fill="#68c5a8" font-family="ui-monospace, monospace" id="mockAtcTxt">---</text>
+            <text x="204" y="92" text-anchor="middle" font-size="7.5" fill="#8ea19d" font-family="ui-monospace, monospace">ATC</text>
+            <!-- 10-LED Limit Approach Bar -->
+            <g id="mockApprBars"></g>
+            <!-- Speed Digital Readout -->
+            <text x="366" y="78" text-anchor="end" font-size="28" font-weight="700" fill="#e36e65" font-family="ui-monospace, monospace" id="mockSpdTxt">000</text>
+            <text x="372" y="78" text-anchor="start" font-size="9.5" fill="#9fb2ae" font-family="ui-monospace, monospace">km/h</text>
+            <!-- Mini 8 Fault Lamps & 16-Car Strip on Console Glass -->
+            <g id="mockMiniLamps"></g>
+            <g id="mockMiniCars"></g>
+
+            <!-- Door Interlock Plaque & Lamp (戸じめ) -->
+            <rect x="524" y="34" width="60" height="22" rx="4" fill="#10151b" stroke="#475569" stroke-width="1" />
+            <text x="554" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="#d9e3e0" font-family="sans-serif">戸じめ</text>
+            <circle cx="554" cy="86" r="19" fill="#1b222c" stroke="#4b5563" stroke-width="2" id="mockDoorOrb" />
+
+            <!-- Lower Blue Shinkansen Control Deck -->
+            <path d="M 22 134 L 618 134 L 618 320 Q 618 336 600 336 L 478 336 Q 454 316 422 316 L 218 316 Q 186 316 162 336 L 40 336 Q 22 336 22 320 Z" fill="url(#deckBodyGrad)" stroke="#7da1d8" stroke-width="1.5" />
+            <text x="108" y="308" font-size="12" font-weight="800" letter-spacing="1.5" fill="rgba(236,243,255,0.82)" font-family="sans-serif">TAITO</text>
+            <text x="458" y="158" font-size="10.5" font-weight="800" fill="rgba(236,243,255,0.86)" font-family="sans-serif">電車でGO! 新幹線</text>
+
+            <!-- Left Slot: Power Handle (Mascon N..P13) -->
+            <rect x="54" y="154" width="24" height="148" rx="6" fill="#0d1421" stroke="#2c446c" stroke-width="1.5" />
+            <rect x="61" y="160" width="10" height="136" rx="4" fill="#05080d" />
+            <text x="66" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">N/切</text>
+            <text x="66" y="314" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64d2b4" font-family="ui-monospace, monospace" id="mockPowerBadge">N</text>
+            <g class="deck-handle" id="mockPowerGrip">
+              <rect x="14" y="156" width="58" height="22" rx="6" fill="#181c22" stroke="#4b5563" stroke-width="1.5" />
+              <rect x="24" y="160" width="20" height="14" rx="3" fill="#272e3a" />
+            </g>
+
+            <!-- Left-Center: Physical Cross D-Pad -->
+            <g transform="translate(174, 232)">
+              <circle cx="0" cy="0" r="40" fill="rgba(13,20,33,0.34)" />
+              <circle cx="0" cy="0" r="7" fill="#3a4c6e" />
+              <g class="deck-key" id="mockDpadUp">
+                <polygon points="0,-34 -12,-14 12,-14" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
+                <text x="0" y="-17" text-anchor="middle" font-size="8" fill="#e2e8f0">▲</text>
+              </g>
+              <g class="deck-key" id="mockDpadDown">
+                <polygon points="0,34 -12,14 12,14" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
+                <text x="0" y="24" text-anchor="middle" font-size="8" fill="#e2e8f0">▼</text>
+              </g>
+              <g class="deck-key" id="mockDpadLeft">
+                <polygon points="-34,0 -14,-12 -14,12" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
+                <text x="-21" y="3" text-anchor="middle" font-size="8" fill="#e2e8f0">◀</text>
+              </g>
+              <g class="deck-key" id="mockDpadRight">
+                <polygon points="34,0 14,-12 14,12" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
+                <text x="21" y="3" text-anchor="middle" font-size="8" fill="#e2e8f0">▶</text>
+              </g>
+            </g>
+
+            <!-- Upper-Center: SELECT & START -->
+            <g class="deck-key" id="mockBtnSelect">
+              <rect x="256" y="170" width="44" height="16" rx="5" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
+              <text x="278" y="164" text-anchor="middle" font-size="8" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">SELECT</text>
+            </g>
+            <g class="deck-key" id="mockBtnStart">
+              <rect x="330" y="170" width="44" height="16" rx="5" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
+              <text x="352" y="164" text-anchor="middle" font-size="8" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">START</text>
+            </g>
+
+            <!-- Right-Center: Physical D / A / B / C Diamond (Top=D, Left=A, Bottom=B, Right=C) -->
+            <g transform="translate(420, 232)">
+              <circle cx="0" cy="0" r="54" fill="rgba(13,20,33,0.28)" />
+              <g class="deck-key" id="mockBtnD">
+                <circle cx="0" cy="-34" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
+                <text x="0" y="-29" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">D</text>
+              </g>
+              <g class="deck-key" id="mockBtnA">
+                <circle cx="-36" cy="0" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
+                <text x="-36" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">A</text>
+              </g>
+              <g class="deck-key" id="mockBtnC">
+                <circle cx="36" cy="0" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
+                <text x="36" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">C</text>
+              </g>
+              <g class="deck-key" id="mockBtnB">
+                <circle cx="0" cy="34" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
+                <text x="0" y="39" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">B</text>
+              </g>
+            </g>
+
+            <!-- Right Slot: Brake Handle (Release..B7..EB) -->
+            <rect x="556" y="154" width="24" height="148" rx="6" fill="#0d1421" stroke="#2c446c" stroke-width="1.5" />
+            <rect x="563" y="160" width="10" height="122" rx="4" fill="#05080d" />
+            <rect x="563" y="282" width="10" height="14" rx="2" fill="rgba(227,110,101,0.55)" />
+            <text x="568" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">切/Rel</text>
+            <text x="568" y="314" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e6ac56" font-family="ui-monospace, monospace" id="mockBrakeBadge">Rel</text>
+            <g class="deck-handle" id="mockBrakeGrip">
+              <rect x="562" y="156" width="60" height="22" rx="6" fill="#181c22" stroke="#4b5563" stroke-width="1.5" />
+              <rect x="590" y="160" width="22" height="14" rx="3" fill="#272e3a" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="btn-spatial" id="buttonMatrix"></div>
       </section>
 
       <!-- Right: Controller, Game Selection & Tools -->
@@ -2029,9 +2293,48 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         }).join("");
         return `<div class="unit-group"><div class="unit-hdr"><span class="unit-badge">${u}U</span><span>${start}–${start + 3}</span></div><div class="car-cells">${cells}</div></div>`;
       }).join("");
+
+      const sb = [];
+      for (let i = 1; i <= 22; i++) {
+        const bx = 164 + (i - 1) * 14.3;
+        const bh = 8 + Math.round((i / 22) * 5);
+        sb.push(`<rect id="mockBar-${i}" x="${bx.toFixed(1)}" y="${(36 - bh).toFixed(1)}" width="10" height="${bh}" rx="1.5" fill="rgba(255,255,255,0.10)" />`);
+      }
+      $("mockSpeedBars").innerHTML = sb.join("");
+
+      const ab = [];
+      for (let i = 0; i < 10; i++) {
+        const ax = 248 + i * 14.5;
+        ab.push(`<rect id="mockAppr-${i}" x="${ax.toFixed(1)}" y="44" width="11" height="5" rx="1" fill="rgba(255,255,255,0.10)" />`);
+      }
+      $("mockApprBars").innerHTML = ab.join("");
+
+      const mLamps = [
+        ["kiki_kaihou", "機器"],
+        ["junbi_miryou", "準備"],
+        ["daisha", "台車"],
+        ["atc", "ATC"],
+        ["vcb", "VCB"],
+        ["denki_kiki", "電気"],
+        ["densei_shikkou", "電制"],
+        ["kinkyuu_brake", "緊急"],
+      ];
+      $("mockMiniLamps").innerHTML = mLamps.map(([k, lbl], idx) => {
+        const lx = 158 + idx * 41;
+        return `<rect id="mockMiniLamp-${k}" x="${lx}" y="96" width="38" height="11" rx="2" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.18)" stroke-width="0.6" /><text x="${lx + 19}" y="104" text-anchor="middle" font-size="6.5" fill="#9fb2ae" font-family="sans-serif">${lbl}</text>`;
+      }).join("");
+
+      const mc = [];
+      for (let c = 1; c <= 16; c++) {
+        const grp = Math.floor((c - 1) / 4);
+        const cx = 158 + (c - 1) * 19.5 + grp * 4;
+        mc.push(`<rect id="mockMiniCar-${c}" x="${cx.toFixed(1)}" y="111" width="16.5" height="7" rx="1.5" fill="rgba(255,255,255,0.09)" />`);
+      }
+      $("mockMiniCars").innerHTML = mc.join("");
     }
 
     let UI_LAMP_TEST = false;
+    let LAST_STATE = null;
 
     let META = null;
     let selectedController = "auto";
@@ -2146,11 +2449,14 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
 
     function updateUI(st) {
+      if (!st) return;
+      LAST_STATE = st;
       const running = Boolean(st.running);
       const isJet = st.controller === "jet";
       const leds = st.leds || {};
       const inp = st.input || {};
       const game = st.game || {};
+      const lampTestActive = UI_LAMP_TEST && !isJet;
 
       $("bridgePill").textContent = running ? "Bridge Active" : "Bridge Idle";
       $("bridgePill").className = running ? "pill on" : (st.error ? "pill warn" : "pill");
@@ -2179,41 +2485,49 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       else if ((inp.power_index || 0) > 0) mood = "power";
       document.body.setAttribute("data-mood", mood);
 
-      // Gauges
-      const spd = Math.max(0, Math.min(330, Number(leds.speedometer || 0)));
+      // Gauges (preview full illuminated upper console during Lamp Test)
+      const dispSpeed = lampTestActive ? 300 : Number(leds.speedometer || 0);
+      const spd = Math.max(0, Math.min(330, dispSpeed));
       const frac = spd / 330;
       const valArc = $("gaugeArcVal");
       const len = Number(valArc.dataset.len || 1);
       valArc.style.strokeDashoffset = String(len * (1 - frac));
       $("gaugeNeedle").style.transform = `rotate(${(-130 + frac * 260).toFixed(1)}deg)`;
-      $("speedReadout").textContent = String(Math.round(leds.speedometer || 0)).padStart(3, "0");
+      $("speedReadout").textContent = String(Math.round(dispSpeed)).padStart(3, "0");
 
-      const gaugeSteps = Math.max(0, Math.min(22, Number(leds.speed_gauge || 0)));
+      const gaugeSteps = lampTestActive ? 22 : Math.max(0, Math.min(22, Number(leds.speed_gauge || 0)));
       $("gaugeStepsReadout").textContent = `${String(gaugeSteps).padStart(2, "0")} / 22`;
       for (let i = 1; i <= 22; i++) {
         const el = $(`gseg-${i}`);
         if (el) el.setAttribute("stroke", i <= gaugeSteps ? "var(--accent)" : "rgba(255,255,255,0.1)");
+        const mel = $(`mockBar-${i}`);
+        if (mel) mel.setAttribute("fill", i <= gaugeSteps ? (i >= 18 ? "#e36e65" : (i >= 12 ? "#e6ac56" : "#64d2b4")) : "rgba(255,255,255,0.10)");
       }
 
-      const atc = Number(leds.atc_limit || 0);
+      const atc = lampTestActive ? 270 : Number(leds.atc_limit || 0);
       $("atcReadout").textContent = atc > 0 ? String(atc).padStart(3, "0") : "---";
-      const appr = Math.max(0, Math.min(10, Number(leds.limit_approach || 0)));
+      const appr = lampTestActive ? 10 : Math.max(0, Math.min(10, Number(leds.limit_approach || 0)));
       $("apprReadout").textContent = `${appr} / 10`;
       for (let i = 0; i < 10; i++) {
         const el = $(`appr-${i}`);
         el.className = "appr-seg";
         if (i < appr) el.classList.add(i >= 8 ? "lit-hi" : (i >= 5 ? "lit-mid" : "lit-low"));
+        const ma = $(`mockAppr-${i}`);
+        if (ma) ma.setAttribute("fill", i < appr ? (i >= 8 ? "#e36e65" : (i >= 5 ? "#e6ac56" : "#64d2b4")) : "rgba(255,255,255,0.10)");
       }
 
-      const closed = Boolean(leds.door_lamp);
+      const closed = lampTestActive ? true : Boolean(leds.door_lamp);
       $("doorLampTile").className = closed ? "door-lamp closed" : "door-lamp";
       $("doorText").textContent = closed ? "Locked · Clear to Depart" : "Open / Standby";
-      $("rumbleLeftPill").className = leds.left_rumble ? "pill on" : "pill";
-      $("rumbleRightPill").className = leds.right_rumble ? "pill on" : "pill";
+      $("rumbleLeftPill").className = (lampTestActive || leds.left_rumble) ? "pill on" : "pill";
+      $("rumbleRightPill").className = (lampTestActive || leds.right_rumble) ? "pill on" : "pill";
 
       $("trainSubPanel").style.display = isJet ? "none" : "grid";
       $("trainMeters").style.display = isJet ? "none" : "grid";
+      $("shinkansenDeckWrap").style.display = isJet ? "none" : "block";
       $("flightMeters").className = isJet ? "flight-wrap visible" : "flight-wrap";
+
+      const activeBtns = new Set([...(inp.buttons || []), ...(inp.dpad || []), ...(inp.pedal_pressed ? ["Pedal"] : [])]);
 
       if (!isJet) {
         const pIdx = Number(inp.power_index || 0);
@@ -2225,7 +2539,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         for (let i = 0; i < 8; i++) $(`brk-${i}`).className = i < bIdx ? (bIdx >= 8 ? "seg on-eb" : "seg on-brake") : "seg";
 
         const panel = st.panel || {};
-        const lamps = UI_LAMP_TEST ? {
+        const lamps = lampTestActive ? {
           kiki_kaihou: "amber",
           junbi_miryou: "amber",
           daisha: "amber",
@@ -2237,33 +2551,84 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         } : (panel.lamps || {});
         for (const [key, val] of Object.entries(lamps)) {
           const el = $(`lamp-${key}`);
-          if (!el) continue;
-          let cls = "lamp-tile";
-          if (val === "amber") cls += " lit-amber";
-          else if (val === "green") cls += " lit-green";
-          else if (val === "red") cls += " lit-red";
-          else if (val === "blink-amber") cls += " blink-amber";
-          else if (val === "blink-red") cls += " blink-red";
-          el.className = cls;
+          if (el) {
+            let cls = "lamp-tile";
+            if (val === "amber") cls += " lit-amber";
+            else if (val === "green") cls += " lit-green";
+            else if (val === "red") cls += " lit-red";
+            else if (val === "blink-amber") cls += " blink-amber";
+            else if (val === "blink-red") cls += " blink-red";
+            el.className = cls;
+          }
+          const mLamp = $(`mockMiniLamp-${key}`);
+          if (mLamp) {
+            let fill = "rgba(255,255,255,0.08)";
+            if (val === "amber" || val === "blink-amber") fill = "rgba(230,172,86,0.75)";
+            else if (val === "green") fill = "rgba(104,197,168,0.75)";
+            else if (val === "red" || val === "blink-red") fill = "rgba(227,110,101,0.85)";
+            mLamp.setAttribute("fill", fill);
+          }
         }
-        const unitMode = UI_LAMP_TEST ? "power" : (panel.unit_mode || "idle");
-        const litCars = UI_LAMP_TEST ? 16 : Number(panel.lit_cars || 0);
+        const unitMode = lampTestActive ? "power" : (panel.unit_mode || "idle");
+        const litCars = lampTestActive ? 16 : Number(panel.lit_cars || 0);
         for (let c = 1; c <= 16; c++) {
           const cel = $(`car-${c}`);
-          if (!cel) continue;
-          let ccls = "car-cell";
-          if (c <= litCars && unitMode !== "idle") {
-            if (unitMode === "eb") ccls += " on-eb";
-            else if (unitMode === "brake") ccls += " on-brake";
-            else ccls += " on-power";
+          if (cel) {
+            let ccls = "car-cell";
+            if (c <= litCars && unitMode !== "idle") {
+              if (unitMode === "eb") ccls += " on-eb";
+              else if (unitMode === "brake") ccls += " on-brake";
+              else ccls += " on-power";
+            }
+            cel.className = ccls;
           }
-          cel.className = ccls;
+          const mCar = $(`mockMiniCar-${c}`);
+          if (mCar) {
+            let mcFill = "rgba(255,255,255,0.09)";
+            if (c <= litCars && unitMode !== "idle") {
+              if (unitMode === "eb") mcFill = "#e36e65";
+              else if (unitMode === "brake") mcFill = "#e6ac56";
+              else mcFill = "#64d2b4";
+            }
+            mCar.setAttribute("fill", mcFill);
+          }
         }
-        const dias = UI_LAMP_TEST ? [true, true] : (panel.diamonds || [false, false]);
+        const dias = lampTestActive ? [true, true] : (panel.diamonds || [false, false]);
         for (let d = 0; d < 2; d++) {
           const del = $(`dia-${d}`);
           if (del) del.className = dias[d] ? "diamond-dot lit" : "diamond-dot";
         }
+
+        // Update physical mock Shinkansen controller deck SVG
+        $("mockSpdTxt").textContent = String(Math.round(dispSpeed)).padStart(3, "0");
+        $("mockAtcTxt").textContent = atc > 0 ? String(atc).padStart(3, "0") : "---";
+        $("mockAtcRing").setAttribute("stroke", atc > 0 ? (dispSpeed > atc ? "#e36e65" : "#68c5a8") : "#2c3a47");
+        $("mockDoorOrb").setAttribute("fill", closed ? "#dcfce7" : "#1b222c");
+        $("mockDoorOrb").setAttribute("stroke", closed ? "#68c5a8" : "#4b5563");
+        $("mockPowerGrip").style.transform = `translateY(${((pIdx / 13) * 124).toFixed(1)}px)`;
+        $("mockPowerBadge").textContent = inp.power_label || "N";
+        $("mockBrakeGrip").style.transform = `translateY(${((bIdx / 8) * 124).toFixed(1)}px)`;
+        $("mockBrakeBadge").textContent = inp.brake_label || "Rel";
+        $("mockBrakeBadge").setAttribute("fill", bIdx >= 8 ? "#e36e65" : "#e6ac56");
+
+        const mockMap = [
+          ["mockDpadUp", "DpadUp"],
+          ["mockDpadDown", "DpadDown"],
+          ["mockDpadLeft", "DpadLeft"],
+          ["mockDpadRight", "DpadRight"],
+          ["mockBtnSelect", "Select"],
+          ["mockBtnStart", "Start"],
+          ["mockBtnD", "D"],
+          ["mockBtnA", "A"],
+          ["mockBtnB", "B"],
+          ["mockBtnC", "C"],
+        ];
+        for (const [elemId, keyName] of mockMap) {
+          const mel = $(elemId);
+          if (mel) mel.classList.toggle("active", activeBtns.has(keyName));
+        }
+        const pedalEl = $("mockPedal");
+        if (pedalEl) pedalEl.classList.toggle("active", activeBtns.has("Pedal"));
       } else {
         const roll = Number(inp.roll || 0), pitch = Number(inp.pitch || 0), thr = Number(inp.throttle || 0);
         $("masterNotchBadge").textContent = `THR ${Math.round(thr * 100)}%`;
@@ -2275,11 +2640,12 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         for (let i = 0; i < 10; i++) $(`thr-${i}`).className = i < thrLit ? "seg on-power" : "seg";
       }
 
-      const activeBtns = new Set([...(inp.buttons || []), ...(inp.dpad || []), ...(inp.pedal_pressed ? ["Pedal"] : [])]);
-      const keys = isJet
-        ? ["A", "B", "C", "D", "Start", "Select", "DpadUp", "DpadDown", "DpadLeft", "DpadRight"]
-        : ["Pedal", "A", "B", "C", "D", "Select", "Start", "DpadUp", "DpadDown", "DpadLeft", "DpadRight"];
-      $("buttonMatrix").innerHTML = keys.map((k) => `<span class="keycap ${activeBtns.has(k) ? "active" : ""}">${k}</span>`).join("");
+      const cap = (key, label = key, extra = "") =>
+        `<span class="keycap ${extra} ${activeBtns.has(key) ? "active" : ""}">${label}</span>`;
+      const crossHtml = `<div class="cluster-cross" aria-label="Directional Pad">${cap("DpadUp", "▲ Up", "pos-up")}${cap("DpadLeft", "◀ Left", "pos-left")}<span class="pos-ctr"></span>${cap("DpadRight", "▶ Right", "pos-right")}${cap("DpadDown", "▼ Down", "pos-down")}</div>`;
+      const sysHtml = `<div class="cluster-sys"><div class="cluster-sys-row">${cap("Select", "SELECT")}${cap("Start", "START")}</div>${isJet ? "" : cap("Pedal", "HORN PEDAL")}</div>`;
+      const diamondHtml = `<div class="cluster-diamond" aria-label="Letter Buttons">${cap("D", "D", "pos-d")}${cap("A", "A", "pos-a")}${cap("C", "C", "pos-c")}${cap("B", "B", "pos-b")}</div>`;
+      $("buttonMatrix").innerHTML = `${crossHtml}${sysHtml}${diamondHtml}`;
     }
 
     let API_BASE = "";
@@ -2601,20 +2967,43 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         UI_LAMP_TEST = !UI_LAMP_TEST;
         $("btnLampTest").textContent = UI_LAMP_TEST ? "Exit Lamp Test" : "Lamp Test";
         $("btnLampTest").className = UI_LAMP_TEST ? "pill pill-btn on" : "pill pill-btn";
-        api("/api/state").then((d) => { if (d && d.state) updateUI(d.state); }).catch(() => {});
+        if (LAST_STATE) {
+          updateUI(LAST_STATE);
+        } else {
+          api("/api/state").then((d) => { if (d && d.state) updateUI(d.state); }).catch(() => {});
+        }
       });
 
-      $("btnLedTest").addEventListener("click", async () => {
-        $("diagLog").textContent = "Running hardware LED & rumble sweep...";
-        const res = await api("/api/led-test", {});
-        $("diagLog").textContent = res.message || JSON.stringify(res);
-      });
+      async function triggerHardwareTest(probeAll) {
+        const b1 = $("btnLedTest"), b2 = $("btnProbeHwBits");
+        b1.disabled = true;
+        b2.disabled = true;
+        const startMsg = probeAll
+          ? "Probing all non-rumble output bits on hardware for 2.5s..."
+          : "Running hardware LED & rumble sweep...";
+        $("diagLog").textContent = startMsg;
+        $("gameBanner").textContent = startMsg;
+        try {
+          const res = await api("/api/led-test", probeAll ? { probe_all: true } : {});
+          const outMsg = res.message || res.error || JSON.stringify(res);
+          $("diagLog").textContent = outMsg;
+          if (!res.ok) {
+            $("gameBanner").textContent = `LED Test: ${outMsg}`;
+          } else if (LAST_STATE) {
+            updateUI(LAST_STATE);
+          }
+        } catch (err) {
+          const errMsg = `LED Test request failed: ${err.message || err}`;
+          $("diagLog").textContent = errMsg;
+          $("gameBanner").textContent = errMsg;
+        } finally {
+          b1.disabled = false;
+          b2.disabled = false;
+        }
+      }
 
-      $("btnProbeHwBits").addEventListener("click", async () => {
-        $("diagLog").textContent = "Probing all non-rumble output bits on hardware for 2.5s...";
-        const res = await api("/api/led-test", { probe_all: true });
-        $("diagLog").textContent = res.message || JSON.stringify(res);
-      });
+      $("btnLedTest").addEventListener("click", () => triggerHardwareTest(false));
+      $("btnProbeHwBits").addEventListener("click", () => triggerHardwareTest(true));
 
       $("btnRaInstall").addEventListener("click", async () => {
         const res = await api("/api/retroarch-install", {});

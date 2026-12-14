@@ -350,7 +350,7 @@ class MultiSystemTests(unittest.TestCase):
             self.assertEqual(rc, 0)
 
         self.assertEqual(_resolve_ojd_persona(build_parser().parse_args(["bridge", "--profile", "retroarch-ps1"]), resolve_profile("retroarch-ps1")), "SDLCompatible")
-        self.assertEqual(_resolve_ojd_persona(build_parser().parse_args(["bridge", "--profile", "pcsx2-shinkansen"]), resolve_profile("pcsx2-shinkansen")), "DualSenseCompatible")
+        self.assertEqual(_resolve_ojd_persona(build_parser().parse_args(["bridge", "--profile", "pcsx2-shinkansen"]), resolve_profile("pcsx2-shinkansen")), "SDLCompatible")
         self.assertEqual(
             _resolve_ojd_persona(
                 build_parser().parse_args(["bridge", "--profile", "retroarch-ps1", "--persona", "DualSenseCompatible"]),
@@ -358,13 +358,29 @@ class MultiSystemTests(unittest.TestCase):
             ),
             "DualSenseCompatible",
         )
-
         self.assertEqual(main(["profiles"]), 0)
         self.assertEqual(main(["udev-rules"]), 0)
         parser = build_parser()
         ns = parser.parse_args(["bridge", "--profile", "ps1", "--backend", "retroarch-udp"])
         self.assertEqual(ns.profile, "ps1")
         self.assertEqual(ns.backend, "retroarch-udp")
+
+    def test_ojd_virtual_gamepad_close_sends_neutral_frame_before_drain(self) -> None:
+        from unittest import mock
+        from densha_shinkansen.ojd_client import OJDVirtualGamepad
+
+        pad = OJDVirtualGamepad(token="t")
+        pad._sock = mock.MagicMock()
+        pad._drained.set()
+        sent_kinds: list[str] = []
+
+        def fake_write(payload: dict[str, object]) -> None:
+            sent_kinds.append(str(payload.get("kind")))
+
+        with mock.patch.object(pad, "_write_line", side_effect=fake_write):
+            pad.close()
+
+        self.assertEqual(sent_kinds, ["Frame", "Drain"])
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -199,12 +200,25 @@ class OJDVirtualGamepad:
         self._write_line({"apiVersion": self.api_version, "kind": "KeepAlive"})
 
     def close(self) -> None:
-        """Drain pending frames and close the endpoint connection."""
+        """Neutralize inputs, drain pending frames, and close the endpoint connection cleanly."""
         if self._sock and not self._closed.is_set():
             try:
+                self.send_frame(
+                    {
+                        "lx": 0.0,
+                        "ly": 0.0,
+                        "rx": 0.0,
+                        "ry": 0.0,
+                        "l2": 0.0,
+                        "r2": 0.0,
+                        "buttons": [],
+                        "dpad": [],
+                    }
+                )
+                time.sleep(0.035)
                 self._write_line({"apiVersion": self.api_version, "kind": "Drain"})
                 self._drained.wait(timeout=1.0)
-            except OSError:
+            except (OSError, OJDError):
                 pass
         if self._reader:
             try:
@@ -213,6 +227,10 @@ class OJDVirtualGamepad:
                 pass
             self._reader = None
         if self._sock:
+            try:
+                self._sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
             try:
                 self._sock.close()
             except OSError:
