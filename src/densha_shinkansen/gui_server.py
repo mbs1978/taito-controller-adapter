@@ -30,8 +30,12 @@ from .profiles import (
     GAME_CATALOG,
     GAME_CATALOG_MAP,
     JET_PROFILES,
+    ROUTE_CATALOG,
     TRAIN_PROFILES,
+    passenger_occupancy_summary,
     resolve_profile,
+    resolve_route_profile,
+    routes_for_game,
 )
 from .retroarch_config import default_retroarch_home, generate_retroarch_files, inspect_retroarch_setup
 
@@ -237,6 +241,19 @@ def _game_to_dict(g) -> dict[str, object]:
     }
 
 
+def _route_to_dict(r) -> dict[str, object]:
+    return {
+        "id": r.id,
+        "game_id": r.game_id,
+        "route_name": r.route_name,
+        "corridor": r.corridor,
+        "cars": r.cars,
+        "seated_capacity": r.seated_capacity,
+        "max_capacity": r.max_capacity,
+        "default_passengers": r.default_passengers,
+    }
+
+
 def compute_panel_indicators(state: dict[str, object], *, lamp_test: bool = False) -> dict[str, object]:
     """Compute the 8 Shinkansen lower indicator lamps and 16-car unit bar states."""
     running = bool(state.get("running"))
@@ -345,6 +362,8 @@ class BridgeController:
         self._thread: threading.Thread | None = None
         self._stop_event: threading.Event | None = None
         self._last_start_params: dict[str, object] | None = None
+        self._last_door_closed: bool | None = None
+        self._door_station_stops: int = 0
         self._base_args = base_args or argparse.Namespace()
         self._read_only = read_only
         self._listen_host = listen_host
@@ -354,6 +373,7 @@ class BridgeController:
             default_prof = resolve_profile(last_id)
         except ValueError:
             default_prof = TRAIN_PROFILES[0]
+        default_route = resolve_route_profile(None, profile_id=default_prof.id)
 
         self._state: dict[str, object] = {
             "running": False,
@@ -407,6 +427,7 @@ class BridgeController:
                 "throttle": 0.0,
             },
             "updated_at": time.time(),
+            "route": passenger_occupancy_summary(default_route),
         }
         self._state["panel"] = compute_panel_indicators(self._state)
 
@@ -466,6 +487,23 @@ class BridgeController:
                 leds = ev.get("leds")
                 if isinstance(leds, dict):
                     self._state["leds"] = leds
+                    door_closed = bool(leds.get("door_lamp"))
+                    spd = int(leds.get("speedometer") or 0)
+                    if self._last_door_closed is True and not door_closed and spd == 0:
+                        self._door_station_stops += 1
+                        cur_route_state = self._state.get("route") or {}
+                        cur_route = resolve_route_profile(
+                            str(cur_route_state.get("route_id") or "") if isinstance(cur_route_state, dict) else None,
+                            game_id=str(self._state.get("game_id") or ""),
+                            profile_id=str(self._state.get("profile_id") or ""),
+                        )
+                        cur_pax = int(cur_route_state.get("passengers") or cur_route.default_passengers) if isinstance(cur_route_state, dict) else cur_route.default_passengers
+                        step = max(4, round(cur_route.seated_capacity * 0.06))
+                        swing = step if (self._door_station_stops % 3 != 0) else -step
+                        min_pax = max(8, int(cur_route.seated_capacity * 0.22))
+                        next_pax = max(min_pax, min(cur_route.max_capacity, cur_pax + swing))
+                        self._state["route"] = passenger_occupancy_summary(cur_route, next_pax)
+                    self._last_door_closed = door_closed
             elif kind == "game":
                 self._state["game"] = {
                     "source": ev.get("source", ""),
@@ -529,6 +567,15 @@ class BridgeController:
         with self._lock:
             changed = self._state.get("detection") != detected
             self._state["detection"] = detected
+            matched_gid = str(detected.get("matched_game_id") or "")
+            matched_pid = str(detected.get("matched_profile_id") or "")
+            if not self._state.get("running") and (matched_gid or matched_pid):
+                cur_route_obj = self._state.get("route") or {}
+                cur_rid = str(cur_route_obj.get("route_id") or "") if isinstance(cur_route_obj, dict) else ""
+                valid = routes_for_game(game_id=matched_gid, profile_id=matched_pid)
+                if not any(r.id == cur_rid for r in valid):
+                    self._state["route"] = passenger_occupancy_summary(valid[0])
+                    changed = True
             snap = json.loads(json.dumps(self._state)) if changed else None
         if snap is not None:
             self._broadcast({"type": "snapshot", "state": snap})
@@ -601,6 +648,16 @@ class BridgeController:
             self._state["profile_id"] = profile.id
             self._state["profile_name"] = profile.name
             self._state["game_id"] = raw_game_id if raw_game_id in GAME_CATALOG_MAP else ""
+            cur_route_obj = self._state.get("route") or {}
+            cur_rid = str(cur_route_obj.get("route_id") or "") if isinstance(cur_route_obj, dict) else ""
+            valid_routes = routes_for_game(game_id=self._state["game_id"], profile_id=profile.id)  # type: ignore[arg-type]
+            chosen_route_id = str(params.get("route_id") or "")
+            if chosen_route_id and any(r.id == chosen_route_id for r in valid_routes):
+                target_route = resolve_route_profile(chosen_route_id)
+                self._state["route"] = passenger_occupancy_summary(target_route)
+            elif not any(r.id == cur_rid for r in valid_routes):
+                target_route = valid_routes[0]
+                self._state["route"] = passenger_occupancy_summary(target_route)
             self._state["auto_follow"] = auto_follow
             self._state["backend"] = backend
             self._state["error"] = ""
@@ -726,6 +783,42 @@ class BridgeController:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             rc = cmd_setup_check(argparse.Namespace(usb_fd=getattr(self._base_args, "usb_fd", None)))
         return {"ok": rc == 0, "output": buf.getvalue().strip()}
+
+    def set_route(self, params: dict[str, object]) -> dict[str, object]:
+        with self._lock:
+            game_id = str(params.get("game_id") or self._state.get("game_id") or "")
+            profile_id = str(params.get("profile_id") or self._state.get("profile_id") or "")
+            req_route_id = str(params.get("route_id") or "")
+            route = resolve_route_profile(
+                req_route_id or None,
+                game_id=game_id,
+                profile_id=profile_id,
+            )
+            cur_route_obj = self._state.get("route") or {}
+            cur_rid = str(cur_route_obj.get("route_id") or "") if isinstance(cur_route_obj, dict) else ""
+            if cur_rid == route.id and isinstance(cur_route_obj, dict):
+                cur_pax = int(cur_route_obj.get("passengers") or route.default_passengers)
+            else:
+                cur_pax = route.default_passengers
+
+            preset = str(params.get("load_preset") or "").strip().lower()
+            if preset == "offpeak":
+                target_pax = max(8, round(route.seated_capacity * 0.45))
+            elif preset == "regular":
+                target_pax = route.default_passengers
+            elif preset == "rush":
+                target_pax = min(route.max_capacity, max(route.seated_capacity, round(route.seated_capacity * 1.18)))
+            elif "passengers" in params and params["passengers"] is not None:
+                target_pax = int(params["passengers"])  # type: ignore[arg-type]
+            elif "delta" in params and params["delta"] is not None:
+                target_pax = cur_pax + int(params["delta"])  # type: ignore[arg-type]
+            else:
+                target_pax = cur_pax
+
+            self._state["route"] = passenger_occupancy_summary(route, target_pax)
+            snap = json.loads(json.dumps(self._state))
+        self._broadcast({"type": "snapshot", "state": snap})
+        return snap
 
     def install_retroarch_configs(self) -> dict[str, object]:
         home = default_retroarch_home()
@@ -882,6 +975,7 @@ class BridgeController:
             "default_backend": detect_default_backend(),
             **conn,
             "games": [_game_to_dict(g) for g in GAME_CATALOG],
+            "routes": [_route_to_dict(r) for r in ROUTE_CATALOG],
             "train_profiles": [_profile_to_dict(p) for p in TRAIN_PROFILES],
             "jet_profiles": [_profile_to_dict(p) for p in JET_PROFILES],
             "all_profiles": [_profile_to_dict(p) for p in ALL_PROFILES],
@@ -1832,6 +1926,69 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .cluster-diamond .pos-a { grid-column: 1; grid-row: 2; }
     .cluster-diamond .pos-c { grid-column: 3; grid-row: 2; }
     .cluster-diamond .pos-b { grid-column: 2; grid-row: 3; }
+
+    /* Per-Route Passenger Occupancy Indicator */
+    .pax-card {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(8, 12, 17, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: grid;
+      gap: 9px;
+    }
+    .pax-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .pax-route-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+    @media (max-width: 600px) {
+      .pax-route-row { grid-template-columns: 1fr; }
+    }
+    .pax-count {
+      font-family: ui-monospace, monospace;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .pax-bar {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+    }
+    .pax-seg {
+      height: 10px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.07);
+      transition: background 0.25s var(--ease);
+    }
+    .pax-seg.light    { background: #64d2b4; }
+    .pax-seg.moderate { background: #66b3e6; }
+    .pax-seg.busy     { background: #e6ac56; }
+    .pax-seg.crush    { background: #e36e65; }
+    .pax-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .pax-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .view-only .pax-controls { display: none; }
   </style>
 </head>
 <body data-mood="coast">
@@ -1909,6 +2066,35 @@ _INDEX_HTML = r"""<!DOCTYPE html>
                 <div class="door-bulb"></div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- Per-Route Passenger Occupancy Indicator -->
+        <div class="pax-card" id="passengerCard">
+          <div class="pax-top">
+            <div>
+              <div class="stat-label">Route Passenger Load (Station Boarding Estimate)</div>
+              <div style="font-size:0.86rem;font-weight:600;margin-top:2px" id="paxRouteTitle">—</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="pax-count" id="paxCountReadout">0 / 0 pax</span>
+              <span class="pill" id="paxBadge">0% · —</span>
+            </div>
+          </div>
+          <div class="pax-route-row pax-controls">
+            <select id="routeSelect" aria-label="Active Route"></select>
+            <div class="pax-btns">
+              <button class="btn sm" type="button" data-pax-preset="offpeak">Off-Peak</button>
+              <button class="btn sm" type="button" data-pax-preset="regular">Regular</button>
+              <button class="btn sm" type="button" data-pax-preset="rush">Rush Hour</button>
+              <button class="btn sm" type="button" id="btnPaxMinus">-25</button>
+              <button class="btn sm" type="button" id="btnPaxPlus">+25</button>
+            </div>
+          </div>
+          <div class="pax-bar" id="paxLoadBar"></div>
+          <div class="pax-actions">
+            <span id="paxRouteMeta">Consist: —</span>
+            <span>Doors open at 0 km/h simulates station boarding/alighting</span>
           </div>
         </div>
 
@@ -2282,6 +2468,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       ticks.innerHTML = html;
 
       $("approachBar").innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="appr-seg" id="appr-${i}"></div>`).join("");
+      $("paxLoadBar").innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="pax-seg" id="paxSeg-${i}"></div>`).join("");
       $("powerMeter").innerHTML = Array.from({ length: 13 }, (_, i) => `<div class="seg" id="pwr-${i}"></div>`).join("");
       $("brakeMeter").innerHTML = Array.from({ length: 8 }, (_, i) => `<div class="seg" id="brk-${i}"></div>`).join("");
       $("thrustMeter").innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="seg" id="thr-${i}"></div>`).join("");
@@ -2646,6 +2833,60 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       const sysHtml = `<div class="cluster-sys"><div class="cluster-sys-row">${cap("Select", "SELECT")}${cap("Start", "START")}</div>${isJet ? "" : cap("Pedal", "HORN PEDAL")}</div>`;
       const diamondHtml = `<div class="cluster-diamond" aria-label="Letter Buttons">${cap("D", "D", "pos-d")}${cap("A", "A", "pos-a")}${cap("C", "C", "pos-c")}${cap("B", "B", "pos-b")}</div>`;
       $("buttonMatrix").innerHTML = `${crossHtml}${sysHtml}${diamondHtml}`;
+
+      const rt = st.route || {};
+      renderRouteOptions(rt.route_id || "");
+      if (rt.route_name) {
+        $("paxRouteTitle").textContent = `${rt.route_name} · ${rt.corridor || ""}`;
+        const curP = Number(rt.passengers || 0);
+        const capSeated = Number(rt.seated_capacity || 1);
+        const capMax = Number(rt.max_capacity || capSeated);
+        const pct = Number(rt.occupancy_pct || 0);
+        const lvl = rt.level || "moderate";
+        $("paxCountReadout").textContent = `${curP.toLocaleString()} / ${capSeated.toLocaleString()} pax`;
+        $("paxBadge").textContent = `${pct}% · ${rt.level_label || ""}`;
+        $("paxBadge").className = (lvl === "crush" || lvl === "busy") ? "pill warn" : "pill on";
+        $("paxRouteMeta").textContent = `${rt.cars || 1}-Car Consist · Seated ${capSeated.toLocaleString()} · Crush Max ${capMax.toLocaleString()}`;
+        const litSegs = Math.max(0, Math.min(10, Math.round(Number(rt.fill_ratio || 0) * 10)));
+        for (let i = 0; i < 10; i++) {
+          const ps = $(`paxSeg-${i}`);
+          if (ps) ps.className = i < litSegs ? `pax-seg ${lvl}` : "pax-seg";
+        }
+      }
+    }
+
+    function renderRouteOptions(activeRouteId) {
+      if (!META || !META.routes) return;
+      const sel = $("routeSelect");
+      const gSel = $("gameSelect");
+      const gid = gSel ? gSel.value : "";
+      const pId = $("profileSelect") ? $("profileSelect").value : "";
+      const allRoutes = META.routes || [];
+      let matching = [];
+      if (gid && gid !== "__auto__" && gid !== "__custom__") {
+        matching = allRoutes.filter((r) => r.game_id === gid);
+      } else if (pId && pId !== "auto") {
+        const gIds = new Set((META.games || []).filter((g) => g.profile_id === pId).map((g) => g.id));
+        matching = allRoutes.filter((r) => gIds.has(r.game_id));
+      }
+      const others = allRoutes.filter((r) => !matching.some((m) => m.id === r.id));
+      const fmt = (r) => `<option value="${r.id}">${r.route_name} (${r.cars}-Car · ${r.corridor})</option>`;
+      let html = "";
+      if (matching.length) {
+        html += `<optgroup label="Routes for Active Game / Profile">${matching.map(fmt).join("")}</optgroup>`;
+      }
+      if (others.length) {
+        html += `<optgroup label="All Supported Routes">${others.map(fmt).join("")}</optgroup>`;
+      }
+      if (sel.dataset.lastHtml !== html) {
+        sel.innerHTML = html;
+        sel.dataset.lastHtml = html;
+      }
+      if (activeRouteId && [...sel.options].some((o) => o.value === activeRouteId)) {
+        sel.value = activeRouteId;
+      } else if (matching.length) {
+        sel.value = matching[0].id;
+      }
     }
 
     let API_BASE = "";
@@ -2934,17 +3175,46 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           }
         }
         updateProfileMeta();
+        if (gid !== "__auto__") {
+          api("/api/route", { game_id: gid, profile_id: $("profileSelect").value }).then((r) => { if (r && r.state) updateUI(r.state); }).catch(() => {});
+        } else {
+          renderRouteOptions("");
+        }
       });
 
       $("profileSelect").addEventListener("change", () => {
         syncGameFromProfile($("profileSelect").value);
         updateProfileMeta();
+        api("/api/route", {
+          game_id: $("gameSelect").value === "__auto__" || $("gameSelect").value === "__custom__" ? "" : $("gameSelect").value,
+          profile_id: $("profileSelect").value,
+        }).then((r) => { if (r && r.state) updateUI(r.state); }).catch(() => {});
+      });
+
+      $("routeSelect").addEventListener("change", async () => {
+        const res = await api("/api/route", { route_id: $("routeSelect").value });
+        if (res.state) updateUI(res.state);
+      });
+      document.querySelectorAll("[data-pax-preset]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const res = await api("/api/route", { route_id: $("routeSelect").value, load_preset: btn.dataset.paxPreset });
+          if (res.state) updateUI(res.state);
+        });
+      });
+      $("btnPaxMinus").addEventListener("click", async () => {
+        const res = await api("/api/route", { route_id: $("routeSelect").value, delta: -25 });
+        if (res.state) updateUI(res.state);
+      });
+      $("btnPaxPlus").addEventListener("click", async () => {
+        const res = await api("/api/route", { route_id: $("routeSelect").value, delta: 25 });
+        if (res.state) updateUI(res.state);
       });
 
       $("btnStart").addEventListener("click", async () => {
         const res = await api("/api/start", {
           profile_id: $("profileSelect").value,
           game_id: $("gameSelect").value,
+          route_id: $("routeSelect").value,
           auto_follow: $("chkAutoFollow").checked,
           controller: selectedController,
           backend: $("backendSelect").value,
@@ -3185,6 +3455,15 @@ def make_gui_handler(controller: BridgeController, port: int):
                     return
                 if path == "/api/setup-check":
                     self._send_json(HTTPStatus.OK, controller.run_setup_check())
+                    return
+                if path == "/api/route":
+                    if controller._read_only:
+                        self._send_json(
+                            HTTPStatus.FORBIDDEN,
+                            {"ok": False, "error": "GUI server is locked in view-only mode (--gui-read-only)."},
+                        )
+                        return
+                    self._send_json(HTTPStatus.OK, {"ok": True, "state": controller.set_route(body)})
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
             except (ValueError, KeyError, OSError) as exc:

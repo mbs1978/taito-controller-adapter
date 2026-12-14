@@ -290,6 +290,10 @@ class GuiServerTests(unittest.TestCase):
                         "cluster-cross",
                         "cluster-diamond",
                         "LAST_STATE",
+                        "passengerCard",
+                        "routeSelect",
+                        "paxCountReadout",
+                        "paxLoadBar",
                     ):
                         self.assertIn(lid, html)
 
@@ -503,6 +507,7 @@ class GuiServerTests(unittest.TestCase):
                         "/api/led-test",
                         "/api/retroarch-install",
                         "/api/connection/save",
+                        "/api/route",
                     ):
                         status, err_bytes = self._request(
                             port,
@@ -543,6 +548,86 @@ class GuiServerTests(unittest.TestCase):
         self.assertTrue(called["on_ready"])
         stop_mock.assert_called_once()
         start_mock.assert_called_once_with({"profile_id": "pcsx2-shinkansen", "backend": "ojd"})
+
+    def test_route_passenger_catalog_api_and_door_cycle_boarding(self) -> None:
+        from densha_shinkansen.profiles import GAME_CATALOG, routes_for_game
+
+        for game in GAME_CATALOG:
+            routes = routes_for_game(game.id)
+            self.assertTrue(routes, f"Missing route definition for {game.id}")
+            self.assertTrue(all(r.game_id == game.id for r in routes))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hosts_file = Path(tmpdir) / "connection_hosts.json"
+            with mock.patch.object(gui_server, "CONNECTION_HOSTS_PATH", hosts_file):
+                server, controller = create_gui_server(host="127.0.0.1", port=0)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    status, state_bytes = self._request(port, "GET", "/api/state")
+                    self.assertEqual(status, 200)
+                    payload = json.loads(state_bytes.decode("utf-8"))
+                    self.assertIn("routes", payload["meta"])
+                    self.assertIn("route", payload["state"])
+
+                    # Switch to Yamanote Line and test presets + delta
+                    status, r_bytes = self._request(
+                        port,
+                        "POST",
+                        "/api/route",
+                        body=json.dumps({"route_id": "final-yamanote", "load_preset": "rush"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    self.assertEqual(status, 200)
+                    r_state = json.loads(r_bytes.decode("utf-8"))["state"]
+                    self.assertEqual(r_state["route"]["route_id"], "final-yamanote")
+                    self.assertEqual(r_state["route"]["cars"], 11)
+                    rush_pax = r_state["route"]["passengers"]
+                    self.assertGreater(rush_pax, r_state["route"]["seated_capacity"])
+
+                    status, d_bytes = self._request(
+                        port,
+                        "POST",
+                        "/api/route",
+                        body=json.dumps({"route_id": "final-yamanote", "delta": -25}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    self.assertEqual(status, 200)
+                    d_state = json.loads(d_bytes.decode("utf-8"))["state"]
+                    self.assertEqual(d_state["route"]["passengers"], rush_pax - 25)
+
+                    # Simulate closing doors then opening at 0 km/h -> passenger boarding update
+                    controller._handle_bridge_event(
+                        {
+                            "type": "leds",
+                            "leds": {
+                                "speedometer": 0,
+                                "atc_limit": 45,
+                                "speed_gauge": 0,
+                                "limit_approach": 0,
+                                "door_lamp": True,
+                            },
+                        }
+                    )
+                    controller._handle_bridge_event(
+                        {
+                            "type": "leds",
+                            "leds": {
+                                "speedometer": 0,
+                                "atc_limit": 45,
+                                "speed_gauge": 0,
+                                "limit_approach": 0,
+                                "door_lamp": False,
+                            },
+                        }
+                    )
+                    after_pax = controller.snapshot()["route"]["passengers"]
+                    self.assertNotEqual(after_pax, rush_pax - 25)
+                finally:
+                    controller.stop_bridge()
+                    server.shutdown()
+                    server.server_close()
 
 
 if __name__ == "__main__":

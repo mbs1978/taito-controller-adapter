@@ -908,3 +908,135 @@ def build_jet_snapshot(
         axes["RightStickY"] = round(1.0 - (state.throttle * 2.0), 6)
 
     return GamepadSnapshot(axes=axes, buttons=frozenset(buttons), dpad=tuple(sorted(dpad)))
+
+
+# ---------------------------------------------------------------------------
+# Per-Route Train & Cabin Passenger Occupancy Metadata
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True, slots=True)
+class RoutePassengerProfile:
+    """Typical capacity and passenger load metadata for a specific game route."""
+
+    id: str
+    game_id: str
+    route_name: str
+    corridor: str
+    cars: int
+    seated_capacity: int
+    max_capacity: int
+    default_passengers: int
+
+
+ROUTE_CATALOG: tuple[RoutePassengerProfile, ...] = (
+    # PS2 San'you Shinkansen (SLPM-65039)
+    RoutePassengerProfile("sanyou-nozomi-500", "ps2-shinkansen", "Nozomi (500 Series)", "Shin-Osaka ↔ Hakata", 16, 1323, 1650, 1060),
+    RoutePassengerProfile("sanyou-hikari-railstar", "ps2-shinkansen", "Hikari Rail Star (700-7000)", "Shin-Osaka ↔ Hakata", 8, 571, 720, 445),
+    RoutePassengerProfile("sanyou-kodama-0", "ps2-shinkansen", "Kodama (0 / 100 Series)", "Shin-Osaka ↔ Hakata", 12, 985, 1240, 560),
+    # PS2 Densha de Go! Final (SLPM-65590)
+    RoutePassengerProfile("final-yamanote", "ps2-final", "Yamanote Line (205 Series)", "Tokyo Inner / Outer Loop", 11, 594, 1620, 1280),
+    RoutePassengerProfile("final-chuo-rapid", "ps2-final", "Chuo Line Rapid (201 Series)", "Tokyo ↔ Takao", 10, 540, 1480, 1190),
+    RoutePassengerProfile("final-osaka-loop", "ps2-final", "Osaka Loop Line (103 Series)", "Osaka Loop", 8, 416, 1140, 880),
+    RoutePassengerProfile("final-tokaido", "ps2-final", "Tokaido Main Line (223 Series)", "Kyoto ↔ Kobe", 8, 512, 1280, 810),
+    # PS2 Densha de Go! Professional 2 (SLPM-65243)
+    RoutePassengerProfile("pro2-seto-ohashi", "ps2-pro2", "Seto-Ohashi Marine Liner", "Okayama ↔ Takamatsu", 5, 308, 560, 355),
+    RoutePassengerProfile("pro2-komachi", "ps2-pro2", "Akita Shinkansen Komachi (E3)", "Morioka ↔ Akita", 6, 338, 440, 270),
+    RoutePassengerProfile("pro2-kagoshima", "ps2-pro2", "Kagoshima Main Line (813)", "Mojiko ↔ Hakata", 6, 336, 780, 540),
+    RoutePassengerProfile("pro2-konan", "ps2-pro2", "Konan Railway (7000 Series)", "Hirosaki ↔ Kuroishi", 2, 92, 220, 112),
+    # PS2 Densha de Go! Ryojou-hen (SLPM-65148)
+    RoutePassengerProfile("ryojou-enoden", "ps2-ryojou", "Enoshima Electric (Enoden)", "Kamakura ↔ Fujisawa", 2, 84, 210, 172),
+    RoutePassengerProfile("ryojou-randen", "ps2-ryojou", "Keifuku Randen Tramway", "Shijo-Omiya ↔ Arashiyama", 1, 42, 105, 86),
+    RoutePassengerProfile("ryojou-iyo", "ps2-ryojou", "Iyo Railway Matsuyama City", "Matsuyama Castle Loop", 1, 38, 95, 64),
+    RoutePassengerProfile("ryojou-hakodate", "ps2-ryojou", "Hakodate City Tram", "Hakodate Dock ↔ Yunokawa", 1, 36, 90, 52),
+    # PS2 Train Simulator: Kyushu Shinkansen (SLPM-67006)
+    RoutePassengerProfile("kyushu-tsubame-800", "ps2-kyushu", "Tsubame (800 Series)", "Shin-Yatsushiro ↔ Kagoshima-Chuo", 6, 392, 500, 315),
+    # PS2 Densha de Go! 3: Tsuukin-hen
+    RoutePassengerProfile("ddg3-chuo-sobu", "ps2-ddg3", "Chuo-Sobu Local (209-500)", "Chiba ↔ Mitaka", 10, 540, 1520, 1320),
+    RoutePassengerProfile("ddg3-sanin", "ps2-ddg3", "San'in / Kyoto Line (221)", "Kyoto ↔ Sonobe", 6, 376, 820, 550),
+    RoutePassengerProfile("ddg3-kintetsu", "ps2-ddg3", "Kintetsu Kyoto / Kashihara", "Kyoto ↔ Kashiharajingu", 4, 216, 540, 380),
+    # PS2 Tokyo Kyukou
+    RoutePassengerProfile("tokyu-toyoko", "ps2-tokyo-kyukou", "Tokyu Toyoko Line (9000)", "Shibuya ↔ Sakuragicho", 8, 432, 1160, 945),
+    RoutePassengerProfile("tokyu-denentoshi", "ps2-tokyo-kyukou", "Tokyu Den-en-toshi (8500)", "Shibuya ↔ Chuo-Rinkan", 10, 540, 1480, 1265),
+    RoutePassengerProfile("tokyu-oimachi", "ps2-tokyo-kyukou", "Tokyu Oimachi Line (8090)", "Oimachi ↔ Futako-Tamagawa", 5, 264, 710, 485),
+    # PS2 Ongakukan Train Simulator
+    RoutePassengerProfile("ts-yamanote", "ps2-train-sim", "Yamanote Line (E231-500)", "Tokyo Loop", 11, 594, 1620, 1290),
+    RoutePassengerProfile("ts-midosuji", "ps2-train-sim", "Osaka Metro Midosuji (21)", "Esaka ↔ Nakamozu", 10, 496, 1420, 1185),
+    # PS1 Titles
+    RoutePassengerProfile("ps1-nagoya-main", "ps1-nagoya", "Meitetsu Nagoya Main Line", "Toyohashi ↔ Shin-Gifu", 6, 364, 720, 495),
+    RoutePassengerProfile("ps1-nagoya-inuyama", "ps1-nagoya", "Meitetsu Inuyama Line (7000)", "Shin-Nagoya ↔ Shin-Unuma", 4, 248, 520, 345),
+    RoutePassengerProfile("ps1-pro-tokaido", "ps1-pro", "Tokaido / San'in Pro Routes", "Kyoto ↔ Osaka / Yonago", 6, 340, 760, 510),
+    RoutePassengerProfile("ps1-kisha-sl", "ps1-kisha", "SL Steam Excursion (D51)", "Kyoto ↔ Tokaido Heritage", 4, 320, 440, 365),
+    RoutePassengerProfile("ps1-ddg2-komachi", "ps1-ddg2", "Akita Shinkansen / Tohoku", "Morioka ↔ Akita / Omiya", 6, 338, 620, 460),
+    RoutePassengerProfile("ps1-ddg1-yamanote", "ps1-ddg1", "Yamanote / Keihin-Tohoku", "Tokyo Classic Loop", 10, 540, 1450, 1080),
+    # Other Train Consoles / Arcade / PC
+    RoutePassengerProfile("wii-sanyou-n700", "wii-shinkansen-ex", "San'you Shinkansen (N700)", "Shin-Osaka ↔ Hakata", 16, 1323, 1650, 1105),
+    RoutePassengerProfile("n64-shinkansen-tokaido", "n64-ddg64", "Yamanote / Akita / San'in 64", "JR East Multi-Route", 6, 340, 780, 560),
+    RoutePassengerProfile("dc-kousoku-3000", "dc-ddg2", "Hokuetsu / Keihin-Tohoku", "Muikamachi ↔ Naoetsu", 6, 348, 760, 515),
+    RoutePassengerProfile("saturn-ex-yamanote", "saturn-ex", "Yamanote / Tokaido EX", "Shinagawa ↔ Ueno", 10, 540, 1440, 1020),
+    RoutePassengerProfile("psp-pocket-yamanote", "psp-pocket", "Pocket Yamanote / Chuo", "Tokyo Commuter Corridors", 11, 594, 1620, 1210),
+    RoutePassengerProfile("ds-shouwa-yamanote", "ds-shouwa", "Shouwa Yamanote (103 Series)", "Classic Tokyo Loop", 10, 520, 1400, 990),
+    RoutePassengerProfile("arcade-taito-jc", "mame-arcade", "Taito JC Yamanote / San'in", "Classic Arcade Line", 6, 336, 780, 540),
+    RoutePassengerProfile("ps3-railfan-chuo", "ps3-railfan", "Chuo / Keihan / Taiwan HSR", "Tokyo / Kyoto / Taipei", 12, 989, 1320, 880),
+    RoutePassengerProfile("switch-yamanote-e235", "switch-yamanote", "Yamanote Line (E235-0)", "Tokyo Loop", 11, 558, 1628, 1310),
+    RoutePassengerProfile("pc-bve-jr", "pc-trainsim", "JR East / OpenBVE / TSW", "Custom Route Consist", 10, 540, 1400, 890),
+    # Jet de Go! Flight Routes (Cabin Passengers)
+    RoutePassengerProfile("jet-777-haneda", "jet-ps2-title", "JAL Boeing 777-200", "Haneda (HND) ↔ Itami (ITM)", 1, 375, 400, 328),
+    RoutePassengerProfile("jet-737-domestic", "jet-psp-title", "Boeing 737 / MD-81 Pocket", "Regional Japan Hop", 1, 165, 180, 142),
+    RoutePassengerProfile("jet-747-domestic", "jet-ps1-title", "Boeing 747-400D Airliner", "Haneda (HND) ↔ Chitose (CTS)", 1, 546, 568, 462),
+    RoutePassengerProfile("jet-generic-liner", "flight-sim-title", "Commercial / General Aviation", "Custom Flight Leg", 1, 180, 210, 145),
+)
+
+ROUTE_CATALOG_MAP: dict[str, RoutePassengerProfile] = {r.id: r for r in ROUTE_CATALOG}
+
+
+def routes_for_game(game_id: str | None = None, profile_id: str | None = None) -> list[RoutePassengerProfile]:
+    """Return all RoutePassengerProfile entries matching game_id (or falling back to profile_id)."""
+    gid = (game_id or "").strip().lower()
+    if gid and gid in GAME_CATALOG_MAP:
+        direct = [r for r in ROUTE_CATALOG if r.game_id == gid]
+        if direct:
+            return direct
+    pid = (profile_id or "").strip().lower()
+    if pid:
+        matching_games = {g.id for g in GAME_CATALOG if g.profile_id == pid}
+        by_profile = [r for r in ROUTE_CATALOG if r.game_id in matching_games]
+        if by_profile:
+            return by_profile
+    return [ROUTE_CATALOG[0]]
+
+
+def resolve_route_profile(route_id: str | None, *, game_id: str | None = None, profile_id: str | None = None) -> RoutePassengerProfile:
+    """Resolve a RoutePassengerProfile by ID or fall back to the first route for the active game/profile."""
+    key = (route_id or "").strip().lower()
+    if key and key in ROUTE_CATALOG_MAP:
+        return ROUTE_CATALOG_MAP[key]
+    return routes_for_game(game_id=game_id, profile_id=profile_id)[0]
+
+
+def passenger_occupancy_summary(route: RoutePassengerProfile, passengers: int | None = None) -> dict[str, object]:
+    """Return serialized route & occupancy telemetry for the GUI."""
+    count = route.default_passengers if passengers is None else max(0, min(route.max_capacity, int(passengers)))
+    pct = round((count / max(1, route.seated_capacity)) * 100)
+    fill_ratio = min(1.0, count / max(1, route.max_capacity))
+    if pct >= 110:
+        level, label = "crush", "Rush Hour Crowded"
+    elif pct >= 85:
+        level, label = "busy", "Standing Room"
+    elif pct >= 55:
+        level, label = "moderate", "Comfortable"
+    else:
+        level, label = "light", "Light Load"
+    return {
+        "route_id": route.id,
+        "game_id": route.game_id,
+        "route_name": route.route_name,
+        "corridor": route.corridor,
+        "cars": route.cars,
+        "passengers": count,
+        "seated_capacity": route.seated_capacity,
+        "max_capacity": route.max_capacity,
+        "occupancy_pct": pct,
+        "fill_ratio": round(fill_ratio, 3),
+        "level": level,
+        "level_label": label,
+    }
