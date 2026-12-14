@@ -2121,21 +2121,21 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <!-- Train Notches -->
+        <!-- Train Notches (Left=Brake, Right=Power matching physical controller) -->
         <div class="meters-grid" id="trainMeters">
           <div class="meter-box">
             <div class="meter-head">
-              <span class="meter-name">Power Handle (N..P13)</span>
-              <span class="meter-val" id="powerLabel">N (0x12)</span>
-            </div>
-            <div class="seg-row" id="powerMeter"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head">
-              <span class="meter-name">Brake Handle (Rel..B7..EB)</span>
+              <span class="meter-name">Brake Handle — Left (EB..B1..Rel)</span>
               <span class="meter-val" id="brakeLabel">Release (0x1c)</span>
             </div>
             <div class="seg-row" id="brakeMeter"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head">
+              <span class="meter-name">Power Handle — Right (N..P13)</span>
+              <span class="meter-val" id="powerLabel">N (0x12)</span>
+            </div>
+            <div class="seg-row" id="powerMeter"></div>
           </div>
         </div>
 
@@ -2160,7 +2160,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         <div class="deck-wrap" id="shinkansenDeckWrap">
           <div class="subpanel-head">
             <span class="stat-label">Controller Layout · Shinkansen TCPP-20011 (Live Mirror)</span>
-            <span class="stat-label" style="opacity:0.75">Power · D-Pad · Select/Start · D/A/B/C · Brake · Pedal</span>
+            <span class="stat-label" style="opacity:0.75">Brake (L) · D-Pad · Select/Start · D/A/B/C · Power (R) · Pedal</span>
           </div>
           <svg class="deck-svg" id="shinkansenMockSvg" viewBox="0 0 640 374" aria-label="Taito Shinkansen Controller Physical Layout">
             <defs>
@@ -2218,12 +2218,14 @@ _INDEX_HTML = r"""<!DOCTYPE html>
             <text x="108" y="308" font-size="12" font-weight="800" letter-spacing="1.5" fill="rgba(236,243,255,0.82)" font-family="sans-serif">TAITO</text>
             <text x="458" y="158" font-size="10.5" font-weight="800" fill="rgba(236,243,255,0.86)" font-family="sans-serif">電車でGO! 新幹線</text>
 
-            <!-- Left Slot: Power Handle (Mascon N..P13) -->
+            <!-- Left Slot: Brake Handle (EB at Top .. B1 .. Release at Bottom) -->
             <rect x="54" y="154" width="24" height="148" rx="6" fill="#0d1421" stroke="#2c446c" stroke-width="1.5" />
             <rect x="61" y="160" width="10" height="136" rx="4" fill="#05080d" />
-            <text x="66" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">N/切</text>
-            <text x="66" y="314" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64d2b4" font-family="ui-monospace, monospace" id="mockPowerBadge">N</text>
-            <g class="deck-handle" id="mockPowerGrip">
+            <rect x="61" y="160" width="10" height="16" rx="2" fill="rgba(227,110,101,0.62)" />
+            <text x="66" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fca5a5" font-family="ui-monospace, monospace">EB</text>
+            <text x="86" y="295" text-anchor="start" font-size="7.5" font-weight="700" fill="#cbd5e1" font-family="ui-monospace, monospace">切/Rel</text>
+            <text x="66" y="315" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e6ac56" font-family="ui-monospace, monospace" id="mockBrakeBadge">Rel</text>
+            <g class="deck-handle" id="mockBrakeGrip">
               <rect x="14" y="156" width="58" height="22" rx="6" fill="#181c22" stroke="#4b5563" stroke-width="1.5" />
               <rect x="24" y="160" width="20" height="14" rx="3" fill="#272e3a" />
             </g>
@@ -2281,13 +2283,13 @@ _INDEX_HTML = r"""<!DOCTYPE html>
               </g>
             </g>
 
-            <!-- Right Slot: Brake Handle (Release..B7..EB) -->
+            <!-- Right Slot: Power Handle (Neutral N at Top .. P13 Full Power at Bottom) -->
             <rect x="556" y="154" width="24" height="148" rx="6" fill="#0d1421" stroke="#2c446c" stroke-width="1.5" />
-            <rect x="563" y="160" width="10" height="122" rx="4" fill="#05080d" />
-            <rect x="563" y="282" width="10" height="14" rx="2" fill="rgba(227,110,101,0.55)" />
-            <text x="568" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">切/Rel</text>
-            <text x="568" y="314" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e6ac56" font-family="ui-monospace, monospace" id="mockBrakeBadge">Rel</text>
-            <g class="deck-handle" id="mockBrakeGrip">
+            <rect x="563" y="160" width="10" height="136" rx="4" fill="#05080d" />
+            <text x="568" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">N/切</text>
+            <text x="548" y="295" text-anchor="end" font-size="7.5" font-weight="700" fill="#94f0d6" font-family="ui-monospace, monospace">P13</text>
+            <text x="568" y="315" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64d2b4" font-family="ui-monospace, monospace" id="mockPowerBadge">N</text>
+            <g class="deck-handle" id="mockPowerGrip">
               <rect x="562" y="156" width="60" height="22" rx="6" fill="#181c22" stroke="#4b5563" stroke-width="1.5" />
               <rect x="590" y="160" width="22" height="14" rx="3" fill="#272e3a" />
             </g>
@@ -2792,11 +2794,13 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         $("mockAtcRing").setAttribute("stroke", atc > 0 ? (dispSpeed > atc ? "#e36e65" : "#68c5a8") : "#2c3a47");
         $("mockDoorOrb").setAttribute("fill", closed ? "#dcfce7" : "#1b222c");
         $("mockDoorOrb").setAttribute("stroke", closed ? "#68c5a8" : "#4b5563");
-        $("mockPowerGrip").style.transform = `translateY(${((pIdx / 13) * 124).toFixed(1)}px)`;
-        $("mockPowerBadge").textContent = inp.power_label || "N";
-        $("mockBrakeGrip").style.transform = `translateY(${((bIdx / 8) * 124).toFixed(1)}px)`;
+        const brakeY = ((8 - Math.max(0, Math.min(8, bIdx))) / 8) * 124;
+        const powerY = (Math.max(0, Math.min(13, pIdx)) / 13) * 124;
+        $("mockBrakeGrip").style.transform = `translateY(${brakeY.toFixed(1)}px)`;
         $("mockBrakeBadge").textContent = inp.brake_label || "Rel";
         $("mockBrakeBadge").setAttribute("fill", bIdx >= 8 ? "#e36e65" : "#e6ac56");
+        $("mockPowerGrip").style.transform = `translateY(${powerY.toFixed(1)}px)`;
+        $("mockPowerBadge").textContent = inp.power_label || "N";
 
         const mockMap = [
           ["mockDpadUp", "DpadUp"],
