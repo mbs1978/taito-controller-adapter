@@ -85,9 +85,26 @@ Run `PYTHONPATH=src python3 -m densha_shinkansen profiles` or use the launcher (
 
 ---
 
+## Download Per-Platform Packages
+
+Pre-built, self-contained bundles (each containing its platform-specific `INSTALL.md`, launchers, and source) are published on **[GitHub Releases](https://github.com/mbs1978/taito-controller-adapter/releases)** — or can be generated locally with `python3 scripts/build_packages.py`:
+
+| Platform | Package Archive | Included Launcher & Setup | Guide |
+|---|---|---|---|
+| **macOS** | `taito-controller-adapter-<ver>-macos.tar.gz` | `Start Taito Controller Adapter.command`, `scripts/tailscale-serve.sh` | [INSTALL-macOS.md](docs/INSTALL-macOS.md) |
+| **Windows** | `taito-controller-adapter-<ver>-windows.zip` | `scripts\Start-Taito-Controller-Adapter.bat`, `scripts\install-windows.ps1` | [INSTALL-Windows.md](docs/INSTALL-Windows.md) |
+| **Linux / SteamOS** | `taito-controller-adapter-<ver>-linux.tar.gz` | `scripts/install-linux.sh`, `scripts/run-linux.sh`, `udev/99-taito-shinkansen.rules` | [INSTALL-Linux.md](docs/INSTALL-Linux.md) |
+| **Android (Termux)** | `taito-controller-adapter-<ver>-android-termux.tar.gz` | `scripts/termux-shinkansen.sh` (USB-C OTG + UDP `55400`) | [INSTALL-Android.md](docs/INSTALL-Android.md) |
+| **iPadOS & iOS** | `taito-controller-adapter-<ver>-ios-ipados-pwa.zip` | Safari PWA cockpit (`?view=1`) + RetroArch Network Gamepad guide | [INSTALL-iOS-iPadOS.md](docs/INSTALL-iOS-iPadOS.md) |
+
+*(Or clone directly with `git clone https://github.com/mbs1978/taito-controller-adapter.git`.)*
+
+---
+
 ## Quick Start
 
 ### 1. macOS
+*(Full guide: [docs/INSTALL-macOS.md](docs/INSTALL-macOS.md))*
 1. Install dependencies:
    ```bash
    brew install python libusb
@@ -111,13 +128,15 @@ Run `PYTHONPATH=src python3 -m densha_shinkansen profiles` or use the launcher (
    ```
 
 ### 2. Linux
+*(Full guide: [docs/INSTALL-Linux.md](docs/INSTALL-Linux.md))*
 ```bash
 ./scripts/install-linux.sh
-PYTHONPATH=src python3 -m densha_shinkansen gui
+./scripts/run-linux.sh
 ```
 
 ### 3. Windows
-1. Install Python 3.11+ and `vgamepad` (which installs ViGEmBus):
+*(Full guide: [docs/INSTALL-Windows.md](docs/INSTALL-Windows.md))*
+1. Install Python 3.11+ and `vgamepad` (which installs ViGEmBus) via `.\scripts\install-windows.ps1` or:
    ```powershell
    pip install vgamepad
    ```
@@ -125,6 +144,7 @@ PYTHONPATH=src python3 -m densha_shinkansen gui
 3. Run `scripts\Start-Taito-Controller-Adapter.bat` (or `python -m densha_shinkansen gui`).
 
 ### 4. Android (RetroArch)
+*(Full guide: [docs/INSTALL-Android.md](docs/INSTALL-Android.md))*
 Two options (no root required):
 - **Direct USB OTG in Termux:**
   1. In RetroArch Android, enable **Settings → Network → Network Gamepad** (port `55400`).
@@ -138,6 +158,12 @@ Two options (no root required):
   ```bash
   PYTHONPATH=src python3 -m densha_shinkansen bridge --profile retroarch-ps1 --backend retroarch-udp --retroarch-host <ANDROID_IP> -v
   ```
+
+### 5. iPadOS & iOS (Companion PWA + Wireless RetroArch)
+*(Full guide: [docs/INSTALL-iOS-iPadOS.md](docs/INSTALL-iOS-iPadOS.md))*
+1. Run Taito Controller Adapter on your USB host (`./scripts/tailscale-serve.sh` or `headless -v`).
+2. Open `https://<your-host>.ts.net/?view=1` (or `http://<HOST_IP>:8765/?view=1`) in **Safari** and tap **Share → Add to Home Screen** for a full-screen cab cockpit display.
+3. Optional: Enable **Network Gamepad** (port `55400`) in RetroArch iOS/iPadOS and point `--backend retroarch-udp --retroarch-host <IPAD_IP>` at your iPad/iPhone.
 
 ---
 
