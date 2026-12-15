@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 import sys
 
-# macOS HID (iohidmanager) autoconfig for OJD SDLCompatible (045e:0b13, "Xbox Wireless Controller")
+# macOS HID (iohidmanager) autoconfig for 045e:0b13 ("Xbox Wireless Controller")
 MACOS_HID_XBOX_CFG = """input_driver = "hid"
 input_device = "Xbox Wireless Controller"
-input_device_display_name = "Taito Shinkansen (OJD Xbox)"
+input_device_display_name = "Xbox Wireless Controller"
 input_vendor_id = "1118"
 input_product_id = "2835"
 input_b_btn = "0"
@@ -262,7 +262,7 @@ def configure_retroarch_ai_service(
     ``mode="0"`` uses Image Overlay (displays translated English text PNGs on screen),
     ``mode="1"`` uses Speech mode, and ``mode="2"`` uses Narrator mode.
     """
-    home = retroarch_home or detect_retroarch_home()
+    home = retroarch_home or default_retroarch_home()
     cfg_dir = home / "config"
     cfg_dir.mkdir(parents=True, exist_ok=True)
     cfg_path = cfg_dir / "retroarch.cfg"
@@ -302,12 +302,21 @@ def configure_retroarch_ai_service(
 def generate_retroarch_files(output_dir: Path) -> list[Path]:
     """Write RetroArch autoconfig (.cfg) and config/remaps (.rmp) files into output_dir."""
     created: list[Path] = []
+    hid_taito_xbox = output_dir / "autoconfig" / "hid" / "Taito-OJD-Xbox.cfg"
+    stock_hid_xbox_xs = output_dir / "autoconfig" / "hid" / "Xbox Series XS (Bluetooth).cfg"
+
     files: dict[Path, str] = {
-        output_dir / "autoconfig" / "hid" / "Taito-OJD-Xbox.cfg": MACOS_HID_XBOX_CFG,
         output_dir / "autoconfig" / "sdl2" / "Taito-OJD-DualSense.cfg": MACOS_OJD_DUALSENSE_CFG,
         output_dir / "autoconfig" / "sdl2" / "Taito-OJD-Xbox.cfg": MACOS_OJD_XBOX_CFG,
         output_dir / "autoconfig" / "udev" / "Taito-Shinkansen-Virtual.cfg": LINUX_UINPUT_CFG,
     }
+    if stock_hid_xbox_xs.exists():
+        # RetroArch already ships the exact 1118:2835 HID profile ("Xbox Series X/S Bluetooth Controller").
+        # Avoid shadowing Bluetooth controllers (like ohsnap! MCON) under a Taito autoconfig filename.
+        hid_taito_xbox.unlink(missing_ok=True)
+    else:
+        files[hid_taito_xbox] = MACOS_HID_XBOX_CFG
+
     for core_dir, filename, body in TRAIN_CORE_REMAP_DIRS:
         files[output_dir / "config" / "remaps" / core_dir / filename] = body
 

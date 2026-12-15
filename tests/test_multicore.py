@@ -358,9 +358,18 @@ class MultiSystemTests(unittest.TestCase):
             created = generate_retroarch_files(Path(tmp))
             self.assertEqual(len(created), 4 + len(TRAIN_CORE_REMAP_DIRS))
             self.assertTrue((Path(tmp) / "autoconfig" / "hid" / "Taito-OJD-Xbox.cfg").exists())
+            hid_cfg_text = (Path(tmp) / "autoconfig" / "hid" / "Taito-OJD-Xbox.cfg").read_text(encoding="utf-8")
+            self.assertNotIn("Taito Shinkansen", hid_cfg_text)
             self.assertTrue((Path(tmp) / "config" / "remaps" / "Mupen64Plus-Next" / "Densha de Go! 64 (Japan).rmp").exists())
             for p in created:
                 self.assertTrue(p.exists())
+
+            # If stock RetroArch HID Xbox Series X/S autoconfig exists, clean up shadowing file.
+            stock_hid = Path(tmp) / "autoconfig" / "hid" / "Xbox Series XS (Bluetooth).cfg"
+            stock_hid.write_text('input_device = "Xbox Wireless Controller"\n', encoding="utf-8")
+            created2 = generate_retroarch_files(Path(tmp))
+            self.assertEqual(len(created2), 3 + len(TRAIN_CORE_REMAP_DIRS))
+            self.assertFalse((Path(tmp) / "autoconfig" / "hid" / "Taito-OJD-Xbox.cfg").exists())
 
             rc = main(["retroarch-config", "--output-dir", tmp])
             self.assertEqual(rc, 0)
