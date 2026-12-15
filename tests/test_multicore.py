@@ -397,6 +397,20 @@ class MultiSystemTests(unittest.TestCase):
         self.assertEqual(matched.profile_id, "ps1-sl-de-ikou")
         self.assertGreaterEqual(len(routes_for_game(matched.id)), 2)
 
+        matched2 = match_game_entry(serial="SLPS-02478")
+        self.assertIsNotNone(matched2)
+        assert matched2 is not None
+        self.assertEqual(matched2.id, "ps1-sl-ikoi2")
+        self.assertEqual(matched2.profile_id, "ps1-sl-de-ikou")
+        self.assertGreaterEqual(len(routes_for_game(matched2.id)), 2)
+
+        matched3 = match_game_entry(serial="SLPM-86217")
+        self.assertIsNotNone(matched3)
+        assert matched3 is not None
+        self.assertEqual(matched3.id, "ps1-gatan-goton")
+        self.assertEqual(matched3.profile_id, "retroarch-ps1")
+        self.assertEqual(len(routes_for_game(matched3.id)), 5)
+
         neutral = decode_packet(bytes([0x1C, 0x12, 0xFF, 0x08, 0x00, 0x00]))
         p_full = decode_packet(bytes([0x1C, 0xFB, 0xFF, 0x08, 0x00, 0x00]))
         assert neutral is not None and p_full is not None
