@@ -174,6 +174,8 @@ class GamepadSnapshot:
 
 def raw_byte_to_norm(raw_byte: int) -> float:
     """Bias slightly (+0.25/255) so 8-bit virtual controllers that truncate float*255 recover the exact byte."""
+    if raw_byte <= 0:
+        return 0.0
     return min(1.0, max(0.0, round((raw_byte + 0.25) / 255.0, 6)))
 
 

@@ -94,7 +94,9 @@ TRAIN_PROFILES: tuple[ControllerProfile, ...] = (
         games="Densha de Go! 1, 2, Nagoya Tetsudou, Pro, Kisha de Go!",
         mode="native_analog",
         axis_mode="triggers",
-        notes="Bind LeftTrigger (Brake) & RightTrigger (Power) in DuckStation Densha de Go! Controller.",
+        type2_rescale=True,
+        ojd_persona="SDLCompatible",
+        notes="Bind LeftTrigger (Brake) & RightTrigger (Power) in DuckStation DDGoController; rescales Release/N to 0.0 (no stuck notch 1) and EB/P13 to 1.0.",
     ),
     ControllerProfile(
         id="ps1-sl-de-ikou",

@@ -56,6 +56,22 @@ class MultiSystemTests(unittest.TestCase):
         self.assertEqual(shinkansen_brake_to_type2_byte(7), 0xE8)
         self.assertEqual(shinkansen_brake_to_type2_byte(8), 0xFF)
 
+    def test_duckstation_native_release_and_neutral_reach_exact_zero(self) -> None:
+        prof = resolve_profile("duckstation-native")
+        self.assertTrue(prof.type2_rescale)
+        # Physical Release (0x1C) + Neutral (0x12) must normalize to 0.0 so DDGoController releases past notch 1.
+        released = decode_packet(bytes([0x1C, 0x12, 0xFF, 0x08, 0x00, 0x00]))
+        assert released is not None
+        snap = build_shinkansen_snapshot(released, prof)
+        self.assertEqual(snap.axes["LeftTrigger"], 0.0)
+        self.assertEqual(snap.axes["RightTrigger"], 0.0)
+
+        full = decode_packet(bytes([0xFB, 0xFB, 0xFF, 0x08, 0x00, 0x00]))
+        assert full is not None
+        snap_full = build_shinkansen_snapshot(full, prof)
+        self.assertEqual(snap_full.axes["LeftTrigger"], 1.0)
+        self.assertEqual(snap_full.axes["RightTrigger"], 1.0)
+
     def test_notch_stepper_queues_power_and_brake_pulses(self) -> None:
         cfg = StepperConfig(
             power_max_notch=5,
