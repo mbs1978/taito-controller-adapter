@@ -97,6 +97,27 @@ TRAIN_PROFILES: tuple[ControllerProfile, ...] = (
         notes="Bind LeftTrigger (Brake) & RightTrigger (Power) in DuckStation Densha de Go! Controller.",
     ),
     ControllerProfile(
+        id="ps1-sl-de-ikou",
+        controller="shinkansen",
+        name="PS1 SL de Ikou! (DuckStation / RetroArch Standard Pad)",
+        system="PlayStation 1",
+        emulators="DuckStation (DigitalController), RetroArch (Beetle PSX / SwanStation)",
+        games="Jouki Kikansha Unten Simulation: SL de Ikou! (SLPS-01739), SL de Ikou! II",
+        mode="step_pulser",
+        retroarch_core="Beetle PSX",
+        ojd_persona="SDLCompatible",
+        stepper=StepperConfig(
+            power_max_notch=5,
+            brake_max_service_notch=5,
+            power_up_control="RightShoulder",
+            power_down_control="RightTrigger",
+            brake_up_control="LeftShoulder",
+            brake_down_control="LeftTrigger",
+            eb_control=None,
+        ),
+        notes="Set DuckStation Port 1 to DigitalController (SLPS-01739.ini); map Regulator=R1/R2, Brake=L1/L2, D-Pad=Reverser, C/Pedal=Whistle.",
+    ),
+    ControllerProfile(
         id="retroarch-psp",
         controller="shinkansen",
         name="PSP RetroArch / PPSSPP (Train Stepper)",
@@ -381,6 +402,8 @@ PROFILE_ALIASES: dict[str, str] = {
     "beetle-psx": "retroarch-ps1",
     "swanstation": "retroarch-ps1",
     "duckstation": "duckstation-native",
+    "sl-de-ikou": "ps1-sl-de-ikou",
+    "slps-01739": "ps1-sl-de-ikou",
     "psp": "retroarch-psp",
     "ppsspp": "retroarch-psp",
     "n64": "retroarch-n64",
@@ -591,6 +614,30 @@ GAME_CATALOG: tuple[GameCatalogEntry, ...] = (
         serials=("SLPS-01150", "SLPM-86263", "SLPM-87212"),
         keywords=("densha de go! (japan)", "densha de go (japan)", "slps01150"),
         notes="Supports live PS1 RetroArch speed/ATC/door LED sync via UDP 55355.",
+    ),
+    GameCatalogEntry(
+        id="ps1-sl-ikoi",
+        title="Jouki Kikansha Unten Simulation: SL de Ikou! (Steam Locomotive)",
+        system="PlayStation 1",
+        emulator="DuckStation (DigitalController) / RetroArch",
+        profile_id="ps1-sl-de-ikou",
+        controller="shinkansen",
+        leds_supported=False,
+        serials=("SLPS-01739",),
+        keywords=("sl de ikou", "sl de ikoi", "jouki kikansha", "slps01739"),
+        notes="Tomy steam sim rejects DDGoController; uses per-game DigitalController (Regulator R1/R2, Brake L1/L2, Pedal=Whistle).",
+    ),
+    GameCatalogEntry(
+        id="ps1-sl-ikoi2",
+        title="SL de Ikou! II (PlayStation 1)",
+        system="PlayStation 1",
+        emulator="DuckStation (DigitalController) / RetroArch",
+        profile_id="ps1-sl-de-ikou",
+        controller="shinkansen",
+        leds_supported=False,
+        serials=("SLPM-86407", "SLPM-86522"),
+        keywords=("sl de ikou! ii", "sl de ikou 2", "sl de ikoi 2"),
+        notes="Standard DigitalController stepper (6 Regulator / 6 Brake steps via R1/R2 & L1/L2).",
     ),
     # --- Other Consoles, Arcade, Switch, PC ---
     GameCatalogEntry(
@@ -874,7 +921,12 @@ def build_shinkansen_snapshot(
             step_btns, step_dpad = stepper.advance(now)
             buttons.update(step_btns)
             dpad.update(step_dpad)
-        return GamepadSnapshot(axes={}, buttons=frozenset(buttons), dpad=tuple(sorted(dpad)))
+        axes: dict[str, float] = {}
+        for trig in ("LeftTrigger", "RightTrigger"):
+            if trig in buttons:
+                buttons.discard(trig)
+                axes[trig] = 1.0
+        return GamepadSnapshot(axes=axes, buttons=frozenset(buttons), dpad=tuple(sorted(dpad)))
 
     raise ValueError(f"Profile {profile.id!r} is not a Shinkansen train profile.")
 
@@ -968,6 +1020,9 @@ ROUTE_CATALOG: tuple[RoutePassengerProfile, ...] = (
     RoutePassengerProfile("ps1-kisha-sl", "ps1-kisha", "SL Steam Excursion (D51)", "Kyoto ↔ Tokaido Heritage", 4, 320, 440, 365),
     RoutePassengerProfile("ps1-ddg2-komachi", "ps1-ddg2", "Akita Shinkansen / Tohoku", "Morioka ↔ Akita / Omiya", 6, 338, 620, 460),
     RoutePassengerProfile("ps1-ddg1-yamanote", "ps1-ddg1", "Yamanote / Keihin-Tohoku", "Tokyo Classic Loop", 10, 540, 1450, 1080),
+    RoutePassengerProfile("sl1-oigawa-c11", "ps1-sl-ikoi", "Oigawa Railway (C11 227 SL)", "Kanaya ↔ Ieyama / Senzu", 4, 240, 320, 218),
+    RoutePassengerProfile("sl1-yamaguchi-c57", "ps1-sl-ikoi", "JR Yamaguchi Line (C57 / D51)", "Shin-Yamaguchi ↔ Tsuwano", 5, 320, 400, 275),
+    RoutePassengerProfile("sl2-yamaguchi-chichibu", "ps1-sl-ikoi2", "SL de Ikou! II Heritage Lines", "Chichibu / Yamaguchi / Moka", 4, 260, 340, 230),
     # Other Train Consoles / Arcade / PC
     RoutePassengerProfile("wii-sanyou-n700", "wii-shinkansen-ex", "San'you Shinkansen (N700)", "Shin-Osaka ↔ Hakata", 16, 1323, 1650, 1105),
     RoutePassengerProfile("n64-shinkansen-tokaido", "n64-ddg64", "Yamanote / Akita / San'in 64", "JR East Multi-Route", 6, 340, 780, 560),

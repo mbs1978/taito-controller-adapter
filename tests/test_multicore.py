@@ -382,6 +382,42 @@ class MultiSystemTests(unittest.TestCase):
 
         self.assertEqual(sent_kinds, ["Frame", "Drain"])
 
+    def test_sl_de_ikou_profile_and_trigger_stepper(self) -> None:
+        from densha_shinkansen.profiles import match_game_entry, routes_for_game
+
+        prof = resolve_profile("slps-01739")
+        self.assertEqual(prof.id, "ps1-sl-de-ikou")
+        assert prof.stepper is not None
+        stepper = NotchStepper(prof.stepper)
+
+        matched = match_game_entry(serial="SLPS-01739")
+        self.assertIsNotNone(matched)
+        assert matched is not None
+        self.assertEqual(matched.id, "ps1-sl-ikoi")
+        self.assertEqual(matched.profile_id, "ps1-sl-de-ikou")
+        self.assertGreaterEqual(len(routes_for_game(matched.id)), 2)
+
+        neutral = decode_packet(bytes([0x1C, 0x12, 0xFF, 0x08, 0x00, 0x00]))
+        p_full = decode_packet(bytes([0x1C, 0xFB, 0xFF, 0x08, 0x00, 0x00]))
+        assert neutral is not None and p_full is not None
+        stepper.update_target(neutral, now=0.0)
+
+        # Increase power -> RightShoulder (R1), decrease power -> RightTrigger (R2 axis=1.0)
+        stepper.update_target(p_full, now=0.10)
+        snap_up = build_shinkansen_snapshot(p_full, prof, stepper=stepper, now=0.11)
+        self.assertIn("RightShoulder", snap_up.buttons)
+        self.assertNotIn("RightTrigger", snap_up.axes)
+
+        # Finish stepping up, then step all the way down to N -> triggers RightTrigger
+        t = 0.12
+        while stepper.has_pending and t < 2.5:
+            stepper.advance(now=t)
+            t += 0.01
+        stepper.update_target(neutral, now=t)
+        snap_dn = build_shinkansen_snapshot(neutral, prof, stepper=stepper, now=t + 0.01)
+        self.assertEqual(snap_dn.axes.get("RightTrigger"), 1.0)
+        self.assertNotIn("RightTrigger", snap_dn.buttons)
+
 
 if __name__ == "__main__":
     unittest.main()
