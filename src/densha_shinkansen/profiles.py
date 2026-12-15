@@ -651,6 +651,18 @@ GAME_CATALOG: tuple[GameCatalogEntry, ...] = (
         keywords=("gatan goton", "hassha orai", "n gauge", "slpm86217"),
         notes="Uses DigitalController (per-game SLPM-86217.ini); D-Pad Down/Up=Power +/-, Square/Cross=Brake +/-, Circle/Pedal=Horn.",
     ),
+    GameCatalogEntry(
+        id="ps1-plarail",
+        title="Densha Daisuki: Plarail ga Ippai",
+        system="PlayStation 1",
+        emulator="DuckStation (DigitalController) / RetroArch",
+        profile_id="retroarch-ps1",
+        controller="shinkansen",
+        leds_supported=False,
+        serials=("SLPS-01753",),
+        keywords=("plarail", "densha daisuki", "slps01753"),
+        notes="TOMY Plarail train sim using DigitalController (per-game SLPS-01753.ini); D-Pad Down/Up=Power +/-, Square/Cross=Brake +/-, Circle/Pedal=Horn.",
+    ),
     # --- Other Consoles, Arcade, Switch, PC ---
     GameCatalogEntry(
         id="wii-shinkansen-ex",
@@ -1041,6 +1053,8 @@ ROUTE_CATALOG: tuple[RoutePassengerProfile, ...] = (
     RoutePassengerProfile("gatan-nex-253", "ps1-gatan-goton", "Narita Express (253 Series N-Gauge)", "Shinjuku ↔ Narita Airport", 6, 312, 420, 295),
     RoutePassengerProfile("gatan-asama-489", "ps1-gatan-goton", "L-Tokkyu Asama (489 Series N-Gauge)", "Ueno ↔ Yokokawa", 6, 344, 460, 315),
     RoutePassengerProfile("gatan-hokutosei-ef81", "ps1-gatan-goton", "Sleeper Hokutosei (EF81 N-Gauge)", "JR East Omiya Layout", 6, 264, 340, 240),
+    RoutePassengerProfile("plarail-chitose-muroran", "ps1-plarail", "Plarail Chitose / Muroran Line", "Shin-Sapporo ↔ Higashi-Muroran", 3, 132, 220, 148),
+    RoutePassengerProfile("plarail-chuo-kofu", "ps1-plarail", "Plarail Chuo Main Line", "Mitaka ↔ Kofu", 3, 144, 240, 176),
     # Other Train Consoles / Arcade / PC
     RoutePassengerProfile("wii-sanyou-n700", "wii-shinkansen-ex", "San'you Shinkansen (N700)", "Shin-Osaka ↔ Hakata", 16, 1323, 1650, 1105),
     RoutePassengerProfile("n64-shinkansen-tokaido", "n64-ddg64", "Yamanote / Akita / San'in 64", "JR East Multi-Route", 6, 340, 780, 560),

@@ -411,6 +411,13 @@ class MultiSystemTests(unittest.TestCase):
         self.assertEqual(matched3.profile_id, "retroarch-ps1")
         self.assertEqual(len(routes_for_game(matched3.id)), 5)
 
+        matched4 = match_game_entry(serial="SLPS-01753")
+        self.assertIsNotNone(matched4)
+        assert matched4 is not None
+        self.assertEqual(matched4.id, "ps1-plarail")
+        self.assertEqual(matched4.profile_id, "retroarch-ps1")
+        self.assertEqual(len(routes_for_game(matched4.id)), 2)
+
         neutral = decode_packet(bytes([0x1C, 0x12, 0xFF, 0x08, 0x00, 0x00]))
         p_full = decode_packet(bytes([0x1C, 0xFB, 0xFF, 0x08, 0x00, 0x00]))
         assert neutral is not None and p_full is not None
