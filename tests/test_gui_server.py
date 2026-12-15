@@ -632,6 +632,9 @@ class GuiServerTests(unittest.TestCase):
                     self.assertIn("translateSelect", page_html)
                     self.assertIn("translationCard", page_html)
                     self.assertIn("btnTranslateNow", page_html)
+                    self.assertIn("voiceSelect", page_html)
+                    self.assertIn("voiceRateSelect", page_html)
+                    self.assertIn("btnTestVoice", page_html)
 
                     with mock.patch.object(
                         gui_server,

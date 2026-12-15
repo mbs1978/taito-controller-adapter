@@ -2590,14 +2590,26 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           <div class="trans-output" id="transOutput">
             <span style="color:var(--muted)">No Japanese screen text translated yet.</span>
           </div>
-          <div class="pax-actions">
+          <div class="pax-actions" style="row-gap:8px">
             <div class="pax-btns trans-controls">
               <button class="btn sm" type="button" id="btnTranslateNow">Translate Screen Now</button>
               <button class="btn sm" type="button" id="btnEnableRaAi" title="Configure retroarch.cfg for AI Service Image Overlay on :4404">Enable RetroArch AI Overlay</button>
             </div>
-            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:0.78rem;color:var(--text)">
-              <input type="checkbox" id="chkSpeakTrans" /> Speak Aloud
-            </label>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:0.78rem;color:var(--text)">
+                <input type="checkbox" id="chkSpeakTrans" /> Speak Aloud
+              </label>
+              <select id="voiceSelect" aria-label="Speech Voice" style="width:auto;min-width:155px;max-width:220px;padding:5px 8px;font-size:0.78rem">
+                <option value="">OS Default (en-US)</option>
+              </select>
+              <select id="voiceRateSelect" aria-label="Speech Speed" style="width:auto;padding:5px 8px;font-size:0.78rem">
+                <option value="0.85">0.85x Slow</option>
+                <option value="1.0" selected>1.0x Normal</option>
+                <option value="1.15">1.15x Brisk</option>
+                <option value="1.3">1.3x Fast</option>
+              </select>
+              <button class="btn sm" type="button" id="btnTestVoice">Test Voice</button>
+            </div>
           </div>
         </div>
       </section>
@@ -3214,14 +3226,9 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           .map((ln) => `<div class="trans-line"><div class="trans-en">${esc(ln.en || ln.english)}</div><div class="trans-jp">${esc(ln.jp || ln.japanese)}</div></div>`)
           .join("");
         const fullTxt = tr.text || "";
-        if ($("chkSpeakTrans").checked && fullTxt && fullTxt !== LAST_TRANS_SPOKEN && "speechSynthesis" in window) {
+        if ($("chkSpeakTrans").checked && fullTxt && fullTxt !== LAST_TRANS_SPOKEN) {
           LAST_TRANS_SPOKEN = fullTxt;
-          try {
-            window.speechSynthesis.cancel();
-            const u = new SpeechSynthesisUtterance(fullTxt);
-            u.lang = "en-US";
-            window.speechSynthesis.speak(u);
-          } catch (_e) {}
+          speakTranslatedText(fullTxt);
         }
       } else if (tr.text) {
         $("transOutput").textContent = tr.text;
@@ -3261,6 +3268,50 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         sel.value = activeRouteId;
       } else if (matching.length) {
         sel.value = matching[0].id;
+      }
+    }
+
+    function speakTranslatedText(text) {
+      if (!text || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const wantedUri = $("voiceSelect") ? $("voiceSelect").value : "";
+        if (wantedUri) {
+          const match = (window.speechSynthesis.getVoices() || []).find((v) => v.voiceURI === wantedUri);
+          if (match) {
+            u.voice = match;
+            if (match.lang) u.lang = match.lang;
+          }
+        }
+        if (!u.lang) u.lang = "en-US";
+        const rate = Number($("voiceRateSelect") ? $("voiceRateSelect").value : 1.0);
+        if (Number.isFinite(rate) && rate >= 0.5 && rate <= 2.0) u.rate = rate;
+        window.speechSynthesis.speak(u);
+      } catch (_e) {}
+    }
+
+    function populateSpeechVoices() {
+      const sel = $("voiceSelect");
+      if (!sel || !("speechSynthesis" in window)) return;
+      const voices = window.speechSynthesis.getVoices() || [];
+      let savedUri = "";
+      try { savedUri = localStorage.getItem("taito_cab_voice_uri") || ""; } catch (_e) {}
+      const prev = sel.value || savedUri;
+      const enVoices = voices.filter((v) => String(v.lang || "").toLowerCase().startsWith("en"));
+      const otherVoices = voices.filter((v) => !String(v.lang || "").toLowerCase().startsWith("en"));
+      const escOpt = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+      const fmtVoice = (v) => `<option value="${escOpt(v.voiceURI)}">${escOpt(v.name)} (${escOpt(v.lang)}${v.default ? " · Default" : ""})</option>`;
+      let html = `<option value="">OS Default (en-US)</option>`;
+      if (enVoices.length) {
+        html += `<optgroup label="English Voices">${enVoices.map(fmtVoice).join("")}</optgroup>`;
+      }
+      if (otherVoices.length) {
+        html += `<optgroup label="Other Voices">${otherVoices.map(fmtVoice).join("")}</optgroup>`;
+      }
+      sel.innerHTML = html;
+      if (prev && [...sel.options].some((o) => o.value === prev)) {
+        sel.value = prev;
       }
     }
 
@@ -3626,6 +3677,33 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         $("diagLog").textContent = res.ok
           ? `RetroArch AI Service Image Overlay enabled in:\n${res.path}\nURL: ${res.url} (mode=${res.mode})`
           : `Failed: ${res.error || "Unknown error"}`;
+      });
+
+      populateSpeechVoices();
+      if ("speechSynthesis" in window && "onvoiceschanged" in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = populateSpeechVoices;
+      }
+      try {
+        const savedRate = localStorage.getItem("taito_cab_voice_rate");
+        if (savedRate && [...$("voiceRateSelect").options].some((o) => o.value === savedRate)) {
+          $("voiceRateSelect").value = savedRate;
+        }
+        if (localStorage.getItem("taito_cab_speak_aloud") === "1") {
+          $("chkSpeakTrans").checked = true;
+        }
+      } catch (_e) {}
+      $("voiceSelect").addEventListener("change", () => {
+        try { localStorage.setItem("taito_cab_voice_uri", $("voiceSelect").value); } catch (_e) {}
+      });
+      $("voiceRateSelect").addEventListener("change", () => {
+        try { localStorage.setItem("taito_cab_voice_rate", $("voiceRateSelect").value); } catch (_e) {}
+      });
+      $("chkSpeakTrans").addEventListener("change", () => {
+        try { localStorage.setItem("taito_cab_speak_aloud", $("chkSpeakTrans").checked ? "1" : "0"); } catch (_e) {}
+      });
+      $("btnTestVoice").addEventListener("click", () => {
+        const cur = LAST_STATE && LAST_STATE.translation && LAST_STATE.translation.text;
+        speakTranslatedText(cur || "Departure signal clear. All clear to depart.");
       });
 
       $("btnStop").addEventListener("click", async () => {
