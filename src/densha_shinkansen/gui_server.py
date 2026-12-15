@@ -37,7 +37,19 @@ from .profiles import (
     resolve_route_profile,
     routes_for_game,
 )
-from .retroarch_config import default_retroarch_home, generate_retroarch_files, inspect_retroarch_setup
+from .retroarch_config import (
+    configure_retroarch_ai_service,
+    default_retroarch_home,
+    generate_retroarch_files,
+    inspect_retroarch_setup,
+)
+from .screen_translator import (
+    DEFAULT_AI_SERVICE_PORT,
+    capture_emulator_window,
+    make_ai_service_server,
+    process_ai_service_request,
+    translate_image_bytes,
+)
 
 DEFAULT_GUI_HOST = "0.0.0.0"
 DEFAULT_GUI_PORT = 8765
@@ -361,6 +373,11 @@ class BridgeController:
         self._subscribers: set[queue.Queue[str]] = set()
         self._thread: threading.Thread | None = None
         self._stop_event: threading.Event | None = None
+        self._ai_server: ThreadingHTTPServer | None = None
+        self._ai_thread: threading.Thread | None = None
+        self._live_trans_thread: threading.Thread | None = None
+        self._live_trans_stop: threading.Event | None = None
+        self._trans_lock = threading.Lock()
         self._last_start_params: dict[str, object] | None = None
         self._last_door_closed: bool | None = None
         self._door_station_stops: int = 0
@@ -428,6 +445,19 @@ class BridgeController:
             },
             "updated_at": time.time(),
             "route": passenger_occupancy_summary(default_route),
+            "translation": {
+                "mode": "off",
+                "engine": "auto",
+                "active": False,
+                "translating": False,
+                "source": "",
+                "text": "",
+                "lines": [],
+                "error": "",
+                "updated_at": 0.0,
+                "ai_service_port": DEFAULT_AI_SERVICE_PORT,
+                "ai_service_running": False,
+            },
         }
         self._state["panel"] = compute_panel_indicators(self._state)
 
@@ -591,6 +621,13 @@ class BridgeController:
             controller_sel = "auto"
 
         auto_follow = bool(params.get("auto_follow", False))
+        if "translate_mode" in params or "translate_engine" in params:
+            self.configure_translation(
+                {
+                    "mode": params.get("translate_mode", self._state["translation"]["mode"]),  # type: ignore[index]
+                    "engine": params.get("translate_engine", self._state["translation"]["engine"]),  # type: ignore[index]
+                }
+            )
         raw_game_id = str(params.get("game_id") or "").strip().lower()
         raw_profile_id = str(params.get("profile_id") or self._state["profile_id"]).strip().lower()
 
@@ -824,6 +861,218 @@ class BridgeController:
         home = default_retroarch_home()
         created = generate_retroarch_files(home)
         return {"ok": True, "count": len(created), "path": str(home), "files": [str(p) for p in created]}
+
+    def _stop_live_translation_loop(self) -> None:
+        with self._lock:
+            stop_ev = self._live_trans_stop
+            thread = self._live_trans_thread
+            self._live_trans_stop = None
+            self._live_trans_thread = None
+        if stop_ev is not None:
+            stop_ev.set()
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
+
+    def _ensure_ai_server(self) -> tuple[bool, str]:
+        with self._lock:
+            if self._ai_server is not None:
+                return True, ""
+            engine_getter = lambda: str(self._state["translation"].get("engine", "auto"))  # type: ignore[attr-defined]
+        try:
+            ai_srv = make_ai_service_server(
+                host="127.0.0.1",
+                port=DEFAULT_AI_SERVICE_PORT,
+                get_mode=engine_getter,
+                on_result=self._record_translation_result,
+            )
+        except OSError as exc:
+            # Port 4404 may already be bound by a standalone `translate-server`.
+            return False, f"AI Service port {DEFAULT_AI_SERVICE_PORT} unavailable: {exc}"
+
+        ai_thread = threading.Thread(target=ai_srv.serve_forever, daemon=True, name="taito-ai-service")
+        ai_thread.start()
+        with self._lock:
+            self._ai_server = ai_srv
+            self._ai_thread = ai_thread
+        return True, ""
+
+    def _stop_ai_server(self) -> None:
+        with self._lock:
+            srv = self._ai_server
+            thread = self._ai_thread
+            self._ai_server = None
+            self._ai_thread = None
+        if srv is not None:
+            with contextlib.suppress(Exception):
+                srv.shutdown()
+            with contextlib.suppress(Exception):
+                srv.server_close()
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.5)
+
+    def stop_translation(self) -> None:
+        """Stop live screen translation and the local RetroArch AI Service server."""
+        self._stop_live_translation_loop()
+        self._stop_ai_server()
+        with self._lock:
+            tr = dict(self._state["translation"])  # type: ignore[arg-type]
+            tr["mode"] = "off"
+            tr["active"] = False
+            tr["translating"] = False
+            tr["ai_service_running"] = False
+            self._state["translation"] = tr
+
+    def _record_translation_result(self, result: dict[str, object]) -> None:
+        with self._lock:
+            tr = dict(self._state["translation"])  # type: ignore[arg-type]
+            tr["translating"] = False
+            tr["source"] = str(result.get("source") or "")
+            tr["text"] = str(result.get("text") or "")
+            tr["lines"] = list(result.get("lines") or [])
+            tr["error"] = str(result.get("error") or "")
+            tr["updated_at"] = float(result.get("updated_at") or time.time())
+            self._state["translation"] = tr
+            snap = json.loads(json.dumps(self._state))
+        self._broadcast({"type": "snapshot", "state": snap})
+
+    def configure_translation(self, params: dict[str, object]) -> dict[str, object]:
+        mode = str(params.get("mode") or "off").strip().lower()
+        if mode not in ("off", "ondemand", "live"):
+            mode = "off"
+        engine = str(params.get("engine") or "auto").strip().lower()
+        if engine not in ("auto", "offline"):
+            engine = "auto"
+
+        if mode == "off":
+            self._stop_live_translation_loop()
+            self._stop_ai_server()
+            with self._lock:
+                tr = dict(self._state["translation"])  # type: ignore[arg-type]
+                tr["mode"] = "off"
+                tr["engine"] = engine
+                tr["active"] = False
+                tr["translating"] = False
+                tr["ai_service_running"] = False
+                tr["error"] = ""
+                self._state["translation"] = tr
+                snap = json.loads(json.dumps(self._state))
+            self._broadcast({"type": "snapshot", "state": snap})
+            return snap
+
+        ai_ok, ai_err = self._ensure_ai_server()
+        with self._lock:
+            tr = dict(self._state["translation"])  # type: ignore[arg-type]
+            tr["mode"] = mode
+            tr["engine"] = engine
+            tr["active"] = True
+            tr["ai_service_running"] = ai_ok
+            tr["error"] = ai_err if not ai_ok else ""
+            self._state["translation"] = tr
+            snap = json.loads(json.dumps(self._state))
+
+        if mode == "live":
+            self._start_live_translation_loop()
+        else:
+            self._stop_live_translation_loop()
+
+        self._broadcast({"type": "snapshot", "state": snap})
+        return snap
+
+    def _start_live_translation_loop(self) -> None:
+        self._stop_live_translation_loop()
+        stop_ev = threading.Event()
+
+        def _loop() -> None:
+            last_text = ""
+            while not stop_ev.is_set():
+                try:
+                    res = self.translate_now(silent_on_same=last_text)
+                    last_text = str(res.get("text") or "")
+                except Exception as exc:
+                    with self._lock:
+                        tr = dict(self._state["translation"])  # type: ignore[arg-type]
+                        tr["translating"] = False
+                        tr["error"] = str(exc)
+                        self._state["translation"] = tr
+                        snap = json.loads(json.dumps(self._state))
+                    self._broadcast({"type": "snapshot", "state": snap})
+                stop_ev.wait(timeout=1.8)
+
+        thread = threading.Thread(target=_loop, daemon=True, name="taito-live-translator")
+        with self._lock:
+            self._live_trans_stop = stop_ev
+            self._live_trans_thread = thread
+        thread.start()
+
+    def translate_now(
+        self,
+        *,
+        preferred_emulator: str | None = None,
+        silent_on_same: str | None = None,
+    ) -> dict[str, object]:
+        with self._trans_lock:
+            with self._lock:
+                det = self._state.get("detection") or {}
+                emu_hint = preferred_emulator or (str(det.get("emulator") or "") if isinstance(det, dict) else "")
+                tr = dict(self._state["translation"])  # type: ignore[arg-type]
+                engine = str(tr.get("engine") or "auto")
+                tr["translating"] = True
+                self._state["translation"] = tr
+            try:
+                win_name, png_bytes = capture_emulator_window(emu_hint or None)
+                result = translate_image_bytes(
+                    png_bytes,
+                    mode=engine,
+                    source_name=win_name,
+                    only_japanese=True,
+                )
+            except Exception as exc:
+                with self._lock:
+                    tr = dict(self._state["translation"])  # type: ignore[arg-type]
+                    tr["translating"] = False
+                    tr["error"] = str(exc)
+                    tr["updated_at"] = time.time()
+                    self._state["translation"] = tr
+                    snap = json.loads(json.dumps(self._state))
+                self._broadcast({"type": "snapshot", "state": snap})
+                return {"ok": False, "error": str(exc), "state": snap}
+
+            text = str(result.get("text") or "")
+            if silent_on_same is not None and text == silent_on_same:
+                with self._lock:
+                    tr = dict(self._state["translation"])  # type: ignore[arg-type]
+                    tr["translating"] = False
+                    tr["error"] = ""
+                    self._state["translation"] = tr
+                return {"ok": True, **result, "unchanged": True}
+
+            self._record_translation_result(result)
+            clean_res = {k: v for k, v in result.items() if k != "overlay_png"}
+            return {"ok": True, **clean_res, "state": self.snapshot()}
+
+    def enable_retroarch_ai_service(self, *, mode: str = "0") -> dict[str, object]:
+        url = f"http://localhost:{DEFAULT_AI_SERVICE_PORT}/"
+        cfg_path = configure_retroarch_ai_service(url=url, enable=True, mode=mode)
+        ai_ok, ai_err = self._ensure_ai_server()
+        with self._lock:
+            tr = dict(self._state["translation"])  # type: ignore[arg-type]
+            if tr.get("mode") == "off":
+                tr["mode"] = "ondemand"
+            tr["active"] = True
+            tr["ai_service_running"] = ai_ok
+            if not ai_ok:
+                tr["error"] = ai_err
+            self._state["translation"] = tr
+            snap = json.loads(json.dumps(self._state))
+        self._broadcast({"type": "snapshot", "state": snap})
+        return {
+            "ok": True,
+            "path": str(cfg_path),
+            "url": url,
+            "mode": mode,
+            "ai_service_running": ai_ok,
+            "state": snap,
+        }
 
     def _load_saved_hosts(self) -> list[dict[str, str]]:
         try:
@@ -1989,6 +2238,37 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       gap: 6px;
     }
     .view-only .pax-controls { display: none; }
+
+    /* Live English Translation Panel */
+    .trans-card {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(8, 12, 17, 0.72);
+      border: 1px solid rgba(102, 179, 230, 0.22);
+      display: grid;
+      gap: 8px;
+    }
+    .trans-output {
+      min-height: 54px;
+      max-height: 170px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(5, 8, 12, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      color: #e6f4f1;
+    }
+    .trans-line {
+      padding: 3px 0;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+    }
+    .trans-line:last-child { border-bottom: none; }
+    .trans-en { font-weight: 600; color: #f1f8f6; }
+    .trans-jp { font-size: 0.74rem; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 1px; }
+    .view-only .trans-controls { display: none; }
   </style>
 </head>
 <body data-mood="coast">
@@ -2297,6 +2577,29 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         </div>
 
         <div class="btn-spatial" id="buttonMatrix"></div>
+
+        <!-- Live Japanese -> English Translation Reader & Overlay Status -->
+        <div class="trans-card" id="translationCard">
+          <div class="pax-top">
+            <div>
+              <div class="stat-label">English Translation · Screen OCR &amp; RetroArch AI</div>
+              <div style="font-size:0.78rem;color:var(--muted)" id="transSourceLabel">Standby · Select pre-launch mode in Setup</div>
+            </div>
+            <span class="pill" id="transStatusPill">Off</span>
+          </div>
+          <div class="trans-output" id="transOutput">
+            <span style="color:var(--muted)">No Japanese screen text translated yet.</span>
+          </div>
+          <div class="pax-actions">
+            <div class="pax-btns trans-controls">
+              <button class="btn sm" type="button" id="btnTranslateNow">Translate Screen Now</button>
+              <button class="btn sm" type="button" id="btnEnableRaAi" title="Configure retroarch.cfg for AI Service Image Overlay on :4404">Enable RetroArch AI Overlay</button>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:0.78rem;color:var(--text)">
+              <input type="checkbox" id="chkSpeakTrans" /> Speak Aloud
+            </label>
+          </div>
+        </div>
       </section>
 
       <!-- Right: Controller, Game Selection & Tools -->
@@ -2358,6 +2661,24 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           <label><input type="checkbox" id="chkLeds" checked /> Live LED &amp; Gauge Sync</label>
           <label><input type="checkbox" id="chkRumble" checked /> Handle Rumble</label>
           <label><input type="checkbox" id="chkPedal" checked /> Pedal = Horn (C)</label>
+        </div>
+
+        <div class="two-col">
+          <div>
+            <label class="field-label" for="translateSelect">English Translation (Pre-Launch)</label>
+            <select id="translateSelect">
+              <option value="off">Off (Original Japanese)</option>
+              <option value="ondemand">On-Demand + RetroArch AI (4404)</option>
+              <option value="live">Live Auto-Translate (All Emulators)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="translateEngine">Translation Engine</label>
+            <select id="translateEngine">
+              <option value="auto">Auto (Rail/Air Glossary + Online)</option>
+              <option value="offline">Offline Rail/Air Glossary Only</option>
+            </select>
+          </div>
         </div>
 
         <div class="actions">
@@ -2857,6 +3178,56 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           if (ps) ps.className = i < litSegs ? `pax-seg ${lvl}` : "pax-seg";
         }
       }
+
+      const tr = st.translation || {};
+      const trMode = tr.mode || "off";
+      const trEngine = tr.engine || "auto";
+      if (document.activeElement !== $("translateSelect")) $("translateSelect").value = trMode;
+      if (document.activeElement !== $("translateEngine")) $("translateEngine").value = trEngine;
+      const trPill = $("transStatusPill");
+      if (tr.translating) {
+        trPill.textContent = "Translating...";
+        trPill.className = "pill on";
+      } else if (trMode === "live") {
+        trPill.textContent = tr.ai_service_running ? "Live + AI :4404" : "Live Auto";
+        trPill.className = "pill on";
+      } else if (trMode === "ondemand") {
+        trPill.textContent = tr.ai_service_running ? "Standby + AI :4404" : "On-Demand";
+        trPill.className = "pill on";
+      } else {
+        trPill.textContent = "Off";
+        trPill.className = "pill";
+      }
+      if (tr.error) {
+        $("transSourceLabel").textContent = `Translator: ${tr.error}`;
+      } else if (tr.source) {
+        $("transSourceLabel").textContent = `Source: ${tr.source} · Engine: ${trEngine === "offline" ? "Glossary" : "Glossary + Online"}`;
+      } else if (trMode !== "off") {
+        $("transSourceLabel").textContent = `Ready · Engine: ${trEngine === "offline" ? "Offline Glossary" : "Auto (Glossary + Online)"}`;
+      } else {
+        $("transSourceLabel").textContent = "Standby · Select pre-launch mode in Setup";
+      }
+      const trLines = Array.isArray(tr.lines) ? tr.lines : [];
+      if (trLines.length > 0) {
+        const esc = (s) => String(s || "").replace(/[&<>]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+        $("transOutput").innerHTML = trLines
+          .map((ln) => `<div class="trans-line"><div class="trans-en">${esc(ln.en || ln.english)}</div><div class="trans-jp">${esc(ln.jp || ln.japanese)}</div></div>`)
+          .join("");
+        const fullTxt = tr.text || "";
+        if ($("chkSpeakTrans").checked && fullTxt && fullTxt !== LAST_TRANS_SPOKEN && "speechSynthesis" in window) {
+          LAST_TRANS_SPOKEN = fullTxt;
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(fullTxt);
+            u.lang = "en-US";
+            window.speechSynthesis.speak(u);
+          } catch (_e) {}
+        }
+      } else if (tr.text) {
+        $("transOutput").textContent = tr.text;
+      } else {
+        $("transOutput").innerHTML = `<span style="color:var(--muted)">No Japanese screen text translated yet.</span>`;
+      }
     }
 
     function renderRouteOptions(activeRouteId) {
@@ -2895,6 +3266,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
 
     let API_BASE = "";
     let EVENT_SOURCE = null;
+    let LAST_TRANS_SPOKEN = "";
 
     function apiUrl(path) {
       return API_BASE ? `${API_BASE}${path}` : path;
@@ -3228,8 +3600,32 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           pedal_as_c: $("chkPedal").checked,
           pulse_ms: Number($("pulseMs").value || 70),
           gap_ms: Number($("gapMs").value || 65),
+          translate_mode: $("translateSelect").value,
+          translate_engine: $("translateEngine").value,
         });
         if (res.state) updateUI(res.state);
+      });
+
+      async function pushTranslationConfig() {
+        const res = await api("/api/translate/config", {
+          mode: $("translateSelect").value,
+          engine: $("translateEngine").value,
+        });
+        if (res.state) updateUI(res.state);
+      }
+      $("translateSelect").addEventListener("change", pushTranslationConfig);
+      $("translateEngine").addEventListener("change", pushTranslationConfig);
+      $("btnTranslateNow").addEventListener("click", async () => {
+        $("transSourceLabel").textContent = "Capturing emulator screen & translating...";
+        const res = await api("/api/translate", {});
+        if (res.state) updateUI(res.state);
+      });
+      $("btnEnableRaAi").addEventListener("click", async () => {
+        const res = await api("/api/retroarch-ai-enable", { mode: "0" });
+        if (res.state) updateUI(res.state);
+        $("diagLog").textContent = res.ok
+          ? `RetroArch AI Service Image Overlay enabled in:\n${res.path}\nURL: ${res.url} (mode=${res.mode})`
+          : `Failed: ${res.error || "Unknown error"}`;
       });
 
       $("btnStop").addEventListener("click", async () => {
@@ -3415,6 +3811,9 @@ def make_gui_handler(controller: BridgeController, port: int):
                     "/api/stop",
                     "/api/led-test",
                     "/api/retroarch-install",
+                    "/api/translate",
+                    "/api/translate/config",
+                    "/api/retroarch-ai-enable",
                 ):
                     self._send_json(
                         HTTPStatus.FORBIDDEN,
@@ -3468,6 +3867,31 @@ def make_gui_handler(controller: BridgeController, port: int):
                         )
                         return
                     self._send_json(HTTPStatus.OK, {"ok": True, "state": controller.set_route(body)})
+                    return
+                if path == "/api/translate/config":
+                    self._send_json(HTTPStatus.OK, {"ok": True, "state": controller.configure_translation(body)})
+                    return
+                if path == "/api/translate":
+                    pref = str(body.get("emulator") or "") or None
+                    res = controller.translate_now(preferred_emulator=pref)
+                    self._send_json(HTTPStatus.OK, res)
+                    return
+                if path == "/api/retroarch-ai-enable":
+                    mode = str(body.get("mode") or "0")
+                    self._send_json(HTTPStatus.OK, controller.enable_retroarch_ai_service(mode=mode))
+                    return
+                if path == "/api/ai-service":
+                    engine = str(controller.snapshot().get("translation", {}).get("engine", "auto"))  # type: ignore[union-attr]
+                    ai_res = process_ai_service_request(body, mode=engine)
+                    controller._record_translation_result(
+                        {
+                            "source": "RetroArch AI Service",
+                            "text": ai_res.get("text", ""),
+                            "lines": ai_res.get("lines", []),
+                            "error": ai_res.get("error", ""),
+                        }
+                    )
+                    self._send_json(HTTPStatus.OK, ai_res)
                     return
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
             except (ValueError, KeyError, OSError) as exc:
@@ -3543,6 +3967,15 @@ def run_gui_server(args: argparse.Namespace) -> int:
                 "debounce_ms": getattr(args, "debounce_ms", None),
                 "bounce_ms": getattr(args, "bounce_ms", None),
                 "auto_follow": auto_follow,
+                "translate_mode": getattr(args, "translate", "off"),
+                "translate_engine": getattr(args, "translate_engine", "auto"),
+            }
+        )
+    elif getattr(args, "translate", "off") != "off":
+        controller.configure_translation(
+            {
+                "mode": getattr(args, "translate", "off"),
+                "engine": getattr(args, "translate_engine", "auto"),
             }
         )
 
@@ -3586,5 +4019,6 @@ def run_gui_server(args: argparse.Namespace) -> int:
         if prev_sigterm is not None and hasattr(signal, "SIGTERM"):
             signal.signal(signal.SIGTERM, prev_sigterm)
         controller.stop_bridge()
+        controller.stop_translation()
         server.server_close()
     return 0

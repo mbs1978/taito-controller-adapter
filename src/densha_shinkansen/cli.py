@@ -1147,6 +1147,32 @@ def cmd_gui(args: argparse.Namespace) -> int:
     return run_gui_server(args)
 
 
+def cmd_translate_server(args: argparse.Namespace) -> int:
+    """Run the standalone RetroArch AI Service + live English translation HTTP server."""
+    from .retroarch_config import configure_retroarch_ai_service
+    from .screen_translator import DEFAULT_AI_SERVICE_PORT, make_ai_service_server
+
+    host = str(getattr(args, "host", "127.0.0.1"))
+    port = int(getattr(args, "port", DEFAULT_AI_SERVICE_PORT))
+    engine = str(getattr(args, "engine", "auto"))
+
+    if getattr(args, "configure_retroarch", False):
+        cfg_path = configure_retroarch_ai_service(url=f"http://localhost:{port}/", enable=True, mode="0")
+        print(f"Configured RetroArch AI Service Image Overlay -> {cfg_path}")
+
+    srv = make_ai_service_server(host=host, port=port, get_mode=lambda: engine)
+    print(f"Taito Cab Studio — RetroArch AI Translation Service listening on http://{host}:{port}/ (engine={engine})")
+    print("Press Ctrl+C to stop.")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping translation server...")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    return 0
+
+
 def _run_headless_no_gui(args: argparse.Namespace) -> int:
     stop_event = threading.Event()
     prev_sigterm = None
@@ -1543,6 +1569,18 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Automatically switch bridge profile when PCSX2/RetroArch loads a different game",
     )
+    gui.add_argument(
+        "--translate",
+        default="off",
+        choices=("off", "ondemand", "live"),
+        help="Pre-launch Japanese->English translation mode (off, ondemand, or live)",
+    )
+    gui.add_argument(
+        "--translate-engine",
+        default="auto",
+        choices=("auto", "offline"),
+        help="Translation engine (auto = Rail/Air glossary + online fallback; offline = glossary only)",
+    )
     gui.set_defaults(func=cmd_gui)
 
     hl = sub.add_parser(
@@ -1573,7 +1611,33 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="Disable automatic profile switching while running headless",
     )
+    hl.add_argument(
+        "--translate",
+        default="off",
+        choices=("off", "ondemand", "live"),
+        help="Pre-launch Japanese->English translation mode (off, ondemand, or live)",
+    )
+    hl.add_argument(
+        "--translate-engine",
+        default="auto",
+        choices=("auto", "offline"),
+        help="Translation engine (auto = Rail/Air glossary + online fallback; offline = glossary only)",
+    )
     hl.set_defaults(func=cmd_headless)
+
+    tsrv = sub.add_parser(
+        "translate-server",
+        help="Run standalone RetroArch AI Service HTTP translator (port 4404) for live overlays",
+    )
+    tsrv.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    tsrv.add_argument("--port", type=int, default=4404, help="HTTP port (default: 4404)")
+    tsrv.add_argument("--engine", default="auto", choices=("auto", "offline"), help="Translation engine")
+    tsrv.add_argument(
+        "--configure-retroarch",
+        action="store_true",
+        help="Also enable ai_service_enable/ai_service_mode=0 in retroarch.cfg",
+    )
+    tsrv.set_defaults(func=cmd_translate_server)
 
     profs = sub.add_parser("profiles", help="List all supported train and flight simulator profiles")
     profs.set_defaults(func=cmd_profiles)

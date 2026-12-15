@@ -192,9 +192,9 @@ def default_retroarch_autoconfig_root() -> Path:
     return default_retroarch_home() / "autoconfig"
 
 
-def inspect_retroarch_setup() -> dict[str, object]:
+def inspect_retroarch_setup(retroarch_home: Path | None = None) -> dict[str, object]:
     """Read RetroArch joypad driver and installed train-capable core names if accessible."""
-    home = default_retroarch_home()
+    home = retroarch_home or default_retroarch_home()
     cfg_path = home / "config" / "retroarch.cfg"
     joypad_driver: str | None = None
     network_cmd: bool | None = None
@@ -219,13 +219,84 @@ def inspect_retroarch_setup() -> dict[str, object]:
             if any(p.name.startswith(pref) for pref in train_core_prefixes):
                 installed_cores.append(p.name)
 
+    ai_service_enable: str | None = None
+    ai_service_mode: str | None = None
+    ai_service_url: str | None = None
+    if cfg_path.exists():
+        cfg_text = cfg_path.read_text(encoding="utf-8", errors="ignore")
+        ai_service_enable = _extract_cfg_value(cfg_text, "ai_service_enable")
+        ai_service_mode = _extract_cfg_value(cfg_text, "ai_service_mode")
+        ai_service_url = _extract_cfg_value(cfg_text, "ai_service_url")
+
     return {
         "home": home,
         "cfg_exists": cfg_path.exists(),
         "joypad_driver": joypad_driver,
         "network_cmd": network_cmd,
         "installed_cores": installed_cores,
+        "ai_service_enable": ai_service_enable,
+        "ai_service_mode": ai_service_mode,
+        "ai_service_url": ai_service_url,
     }
+
+
+def _extract_cfg_value(text: str, key: str) -> str | None:
+    prefix = f"{key} ="
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith(prefix) or line.startswith(f"{key}="):
+            _, _, rhs = line.partition("=")
+            return rhs.strip().strip('"').strip("'")
+    return None
+
+
+def configure_retroarch_ai_service(
+    retroarch_home: Path | None = None,
+    *,
+    url: str = "http://localhost:4404/",
+    enable: bool = True,
+    mode: str = "0",
+) -> Path:
+    """Enable/configure RetroArch AI Service in ``retroarch.cfg`` without clobbering user settings.
+
+    ``mode="0"`` uses Image Overlay (displays translated English text PNGs on screen),
+    ``mode="1"`` uses Speech mode, and ``mode="2"`` uses Narrator mode.
+    """
+    home = retroarch_home or detect_retroarch_home()
+    cfg_dir = home / "config"
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path = cfg_dir / "retroarch.cfg"
+
+    updates = {
+        "ai_service_enable": "true" if enable else "false",
+        "ai_service_mode": str(mode),
+        "ai_service_url": url,
+        "settings_show_ai_service": "true",
+    }
+
+    lines = cfg_path.read_text(encoding="utf-8", errors="ignore").splitlines() if cfg_path.exists() else []
+    seen: set[str] = set()
+    new_lines: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        matched_key = None
+        for k in updates:
+            if stripped.startswith(f"{k} ") or stripped.startswith(f"{k}="):
+                matched_key = k
+                break
+        if matched_key is not None:
+            if matched_key not in seen:
+                new_lines.append(f'{matched_key} = "{updates[matched_key]}"')
+                seen.add(matched_key)
+        else:
+            new_lines.append(raw)
+
+    for k, v in updates.items():
+        if k not in seen:
+            new_lines.append(f'{k} = "{v}"')
+
+    cfg_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    return cfg_path
 
 
 def generate_retroarch_files(output_dir: Path) -> list[Path]:

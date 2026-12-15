@@ -624,8 +624,58 @@ class GuiServerTests(unittest.TestCase):
                     )
                     after_pax = controller.snapshot()["route"]["passengers"]
                     self.assertNotEqual(after_pax, rush_pax - 25)
+
+                    # Translation UI elements & endpoints
+                    st_html, html_b = self._request(port, "GET", "/")
+                    self.assertEqual(st_html, 200)
+                    page_html = html_b.decode("utf-8")
+                    self.assertIn("translateSelect", page_html)
+                    self.assertIn("translationCard", page_html)
+                    self.assertIn("btnTranslateNow", page_html)
+
+                    with mock.patch.object(
+                        gui_server,
+                        "capture_emulator_window",
+                        return_value=("DuckStation", b"fake-frame"),
+                    ), mock.patch.object(
+                        gui_server,
+                        "translate_image_bytes",
+                        return_value={
+                            "ok": True,
+                            "source": "DuckStation",
+                            "mode": "offline",
+                            "lines": [{"jp": "出発進行", "en": "Departure Proceed"}],
+                            "text": "Departure Proceed",
+                            "overlay_png": b"\x89PNG\r\n\x1a\n",
+                            "updated_at": 1.0,
+                        },
+                    ):
+                        status, t_bytes = self._request(
+                            port,
+                            "POST",
+                            "/api/translate",
+                            body=b"{}",
+                            headers={"Content-Type": "application/json"},
+                        )
+                        self.assertEqual(status, 200)
+                        t_json = json.loads(t_bytes.decode("utf-8"))
+                        self.assertTrue(t_json["ok"])
+                        self.assertEqual(t_json["text"], "Departure Proceed")
+                        self.assertEqual(t_json["state"]["translation"]["text"], "Departure Proceed")
+
+                    status, ai_bytes = self._request(
+                        port,
+                        "POST",
+                        "/api/ai-service",
+                        body=b"{}",
+                        headers={"Content-Type": "application/json"},
+                    )
+                    self.assertEqual(status, 200)
+                    ai_json = json.loads(ai_bytes.decode("utf-8"))
+                    self.assertIn("image", ai_json)
                 finally:
                     controller.stop_bridge()
+                    controller.stop_translation()
                     server.shutdown()
                     server.server_close()
 
