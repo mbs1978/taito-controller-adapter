@@ -1392,19 +1392,32 @@ _INDEX_HTML = r"""<!DOCTYPE html>
   <title>Taito Cab Studio — Taito Controller Adapter</title>
   <style>
     :root {
-      --bg-0: #0a0f14;
-      --bg-1: #10171f;
-      --card: rgba(20, 29, 38, 0.74);
-      --card-border: rgba(154, 194, 186, 0.14);
-      --text: #e6efec;
-      --muted: #8ea3a6;
+      --bg-0: #080d13;
+      --bg-1: #0f1822;
+      --card: rgba(20, 29, 40, 0.56);
+      --card-border: rgba(255, 255, 255, 0.16);
+      --glass-specular: rgba(255, 255, 255, 0.24);
+      --sub-surface: rgba(10, 15, 22, 0.54);
+      --bubble-bg: rgba(255, 255, 255, 0.085);
+      --text: #eef5f3;
+      --muted: #98aea9;
       --accent: #68c5a8;
       --accent-2: #64b2df;
-      --glow: rgba(104, 197, 168, 0.22);
+      --glow: rgba(104, 197, 168, 0.24);
       --amber: #e6ac56;
       --red: #e36e65;
-      --radius: 18px;
+      --radius: 22px;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body[data-theme="goldengate"] {
+      --bg-0: #0b0e14;
+      --bg-1: #161820;
+      --card: rgba(28, 26, 32, 0.58);
+      --card-border: rgba(255, 206, 146, 0.24);
+      --glass-specular: rgba(255, 222, 174, 0.30);
+      --sub-surface: rgba(14, 14, 19, 0.58);
+      --bubble-bg: rgba(246, 184, 108, 0.12);
     }
 
     body[data-mood="coast"] {
@@ -1438,9 +1451,10 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       margin: 0;
       padding: 0;
       min-height: 100%;
+      overflow-x: hidden;
       background: var(--bg-0);
       color: var(--text);
-      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Noto Sans", sans-serif;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -1454,19 +1468,27 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
     body::before {
       background:
-        radial-gradient(62vw 52vh at 12% 10%, var(--glow), transparent 65%),
-        radial-gradient(56vw 48vh at 88% 82%, rgba(100, 178, 223, 0.14), transparent 65%),
+        radial-gradient(60vw 48vh at 14% 10%, var(--glow), transparent 65%),
+        radial-gradient(54vw 46vh at 86% 18%, rgba(100, 178, 223, 0.16), transparent 65%),
+        radial-gradient(50vw 42vh at 75% 88%, rgba(230, 172, 86, 0.10), transparent 65%),
+        linear-gradient(160deg, var(--bg-0) 0%, var(--bg-1) 100%);
+    }
+    body[data-theme="goldengate"]::before {
+      background:
+        radial-gradient(58vw 46vh at 14% 8%, rgba(242, 146, 78, 0.24), transparent 62%),
+        radial-gradient(56vw 46vh at 86% 16%, rgba(72, 166, 186, 0.20), transparent 62%),
+        radial-gradient(54vw 44vh at 50% 92%, var(--glow), transparent 65%),
         linear-gradient(160deg, var(--bg-0) 0%, var(--bg-1) 100%);
     }
 
     .app {
       position: relative;
       z-index: 1;
-      max-width: 1240px;
+      max-width: 1380px;
       margin: 0 auto;
-      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
       display: grid;
-      gap: 16px;
+      gap: 10px;
     }
 
     .topbar {
@@ -1474,15 +1496,15 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 14px 18px;
+      gap: 10px;
+      padding: 10px 16px;
       border-radius: var(--radius);
       background: var(--card);
       border: 1px solid var(--card-border);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      transition: border-color 0.6s var(--ease), box-shadow 0.6s var(--ease);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+      backdrop-filter: blur(26px) saturate(175%);
+      -webkit-backdrop-filter: blur(26px) saturate(175%);
+      transition: border-color 0.6s var(--ease), box-shadow 0.6s var(--ease), background 0.6s var(--ease);
+      box-shadow: inset 0 1px 0 var(--glass-specular), 0 16px 38px rgba(0, 0, 0, 0.34);
     }
 
     .brand {
@@ -1500,9 +1522,9 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
     .brand h1 {
       margin: 0;
-      font-size: 1.05rem;
-      font-weight: 600;
-      letter-spacing: 0.04em;
+      font-size: 1.02rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
     }
     .brand-sub {
       font-size: 0.78rem;
@@ -1513,39 +1535,49 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
     }
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 6px 11px;
+      padding: 5px 11px;
       border-radius: 999px;
-      font-size: 0.76rem;
-      letter-spacing: 0.03em;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      background: rgba(255, 255, 255, 0.075);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
       color: var(--muted);
-      transition: all 0.45s var(--ease);
+      transition: all 0.35s var(--ease);
+      white-space: nowrap;
     }
     .pill.on {
       color: var(--text);
       border-color: var(--accent);
-      background: rgba(104, 197, 168, 0.12);
-      box-shadow: 0 0 16px var(--glow);
+      background: linear-gradient(180deg, rgba(104, 197, 168, 0.24), rgba(64, 152, 126, 0.16));
+      box-shadow: inset 0 1px 0 rgba(210, 255, 240, 0.32), 0 0 16px var(--glow);
     }
     .pill.warn {
-      color: #ffd3cf;
+      color: #ffe0dc;
       border-color: var(--red);
-      background: rgba(227, 110, 101, 0.16);
+      background: linear-gradient(180deg, rgba(227, 110, 101, 0.32), rgba(164, 52, 48, 0.22));
+      box-shadow: inset 0 1px 0 rgba(255, 200, 196, 0.26);
+    }
+    body[data-theme="goldengate"] .pill.on {
+      border-color: rgba(255, 202, 126, 0.65);
+      background: linear-gradient(180deg, rgba(235, 168, 86, 0.26), rgba(176, 112, 42, 0.16));
+      color: #ffefd6;
     }
 
     .grid {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 16px;
+      grid-template-columns: 1.24fr 0.76fr;
+      gap: 12px;
+      align-items: start;
     }
-    @media (max-width: 960px) {
+    @media (max-width: 960px), (orientation: portrait) and (max-width: 1120px) {
       .grid { grid-template-columns: 1fr; }
     }
 
@@ -1553,17 +1585,18 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       background: var(--card);
       border: 1px solid var(--card-border);
       border-radius: var(--radius);
-      padding: 18px;
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      transition: border-color 0.6s var(--ease), box-shadow 0.6s var(--ease);
+      padding: 13px 15px;
+      backdrop-filter: blur(26px) saturate(175%);
+      -webkit-backdrop-filter: blur(26px) saturate(175%);
+      box-shadow: inset 0 1px 0 var(--glass-specular), 0 14px 36px rgba(0, 0, 0, 0.32);
+      transition: border-color 0.6s var(--ease), box-shadow 0.6s var(--ease), background 0.6s var(--ease);
     }
 
     .card-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
     }
     .card-title {
       font-size: 0.78rem;
@@ -1791,50 +1824,53 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     /* Controls panel */
     .ctrl-group {
       display: grid;
-      gap: 12px;
+      gap: 9px;
     }
     label.field-label {
       display: block;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
+      font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .seg-tabs {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      padding: 4px;
-      border-radius: 12px;
-      background: rgba(8, 12, 17, 0.65);
-      border: 1px solid rgba(255, 255, 255, 0.07);
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--sub-surface);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
     }
     .seg-tab {
       border: 0;
-      border-radius: 9px;
-      padding: 9px 10px;
+      border-radius: 999px;
+      padding: 7px 10px;
       background: transparent;
       color: var(--muted);
-      font-size: 0.84rem;
-      font-weight: 500;
+      font-size: 0.82rem;
+      font-weight: 600;
       cursor: pointer;
-      transition: all 0.35s var(--ease);
+      transition: all 0.28s var(--ease);
     }
     .seg-tab.active {
-      background: rgba(104, 197, 168, 0.16);
-      color: var(--text);
-      box-shadow: inset 0 0 0 1px var(--accent);
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      box-shadow: inset 0 1px 0 var(--glass-specular), 0 2px 10px rgba(0, 0, 0, 0.28);
     }
 
     select, input[type="text"], input[type="number"] {
       width: 100%;
-      padding: 10px 12px;
-      border-radius: 11px;
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      background: rgba(8, 12, 17, 0.72);
+      padding: 8px 11px;
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: var(--sub-surface);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
       color: var(--text);
-      font-size: 0.9rem;
+      font-size: 0.86rem;
       outline: none;
       transition: border-color 0.35s var(--ease);
     }
@@ -1843,15 +1879,19 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .two-col {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      gap: 8px;
+    }
+    @media (max-width: 520px) {
+      .two-col { grid-template-columns: 1fr; }
     }
     .profile-meta {
-      padding: 11px 13px;
-      border-radius: 12px;
-      background: rgba(8, 12, 17, 0.5);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      font-size: 0.82rem;
-      line-height: 1.45;
+      padding: 9px 12px;
+      border-radius: 14px;
+      background: var(--bubble-bg);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      font-size: 0.8rem;
+      line-height: 1.4;
       color: var(--muted);
     }
     .profile-meta strong { color: var(--text); font-weight: 600; }
@@ -1859,40 +1899,46 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .toggles {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
-      font-size: 0.85rem;
+      gap: 11px;
+      font-size: 0.82rem;
       color: var(--text);
     }
-    .toggles label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+    .toggles label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 4px;
+      gap: 8px;
+      margin-top: 2px;
     }
     .btn {
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 12px;
-      padding: 11px 16px;
-      font-size: 0.88rem;
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      border-radius: 999px;
+      padding: 8px 15px;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
       color: var(--text);
-      background: rgba(255, 255, 255, 0.06);
-      transition: all 0.35s var(--ease);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+      box-shadow: inset 0 1px 0 var(--glass-specular), 0 4px 14px rgba(0, 0, 0, 0.24);
+      transition: all 0.28s var(--ease);
     }
-    .btn:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.25); }
+    .btn:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.34); }
     .btn.primary {
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #071216;
-      border-color: transparent;
-      box-shadow: 0 8px 24px var(--glow);
+      background: linear-gradient(180deg, #7ee5c4, #49b795);
+      color: #051d17;
+      border-color: rgba(210, 255, 240, 0.65);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52), 0 8px 22px var(--glow);
+    }
+    body[data-theme="goldengate"] .btn.primary {
+      background: linear-gradient(180deg, #ffbe6e, #d9832f);
+      color: #1f1103;
+      border-color: rgba(255, 232, 188, 0.7);
     }
     .btn.danger {
-      background: rgba(227, 110, 101, 0.18);
-      border-color: rgba(227, 110, 101, 0.55);
-      color: #ffd8d4;
+      background: linear-gradient(180deg, rgba(235, 114, 106, 0.34), rgba(182, 56, 52, 0.24));
+      border-color: rgba(255, 152, 145, 0.5);
+      color: #ffe3e0;
     }
 
     details.drawer {
@@ -1970,9 +2016,9 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       flex: 1 1 200px;
     }
     .btn.sm {
-      padding: 8px 12px;
-      font-size: 0.78rem;
-      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 0.75rem;
+      border-radius: 999px;
     }
     .peer-list {
       display: grid;
@@ -2186,21 +2232,27 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       text-shadow: 0 0 8px var(--glow);
     }
 
-    /* Interactive Controller Mock Deck (TCPP-20011) */
+    /* Interactive Controller Mock Deck (Compact Realistic TCPP-20011) */
     .deck-wrap {
-      margin-top: 14px;
-      padding: 12px;
-      border-radius: 16px;
-      background: rgba(8, 12, 17, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 6px;
+      padding: 9px 11px;
+      border-radius: 18px;
+      background: var(--sub-surface);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
     .deck-svg {
       display: block;
       width: 100%;
-      max-width: 660px;
+      max-width: 550px;
+      max-height: 238px;
       height: auto;
-      margin: 6px auto 0;
+      margin: 4px auto 0;
       user-select: none;
+      filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.44));
+    }
+    @media (max-width: 640px), (orientation: portrait) {
+      .deck-svg { max-width: 100%; max-height: 260px; }
     }
     .deck-handle { transition: transform 0.11s ease-out; }
     .deck-key rect, .deck-key polygon, .deck-key circle {
@@ -2362,53 +2414,56 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
     .view-only .pax-controls { display: none; }
 
-    /* Live English Translation Panel */
+    /* Live English Translation Panel (macOS Frosted Speech Bubbles) */
     .trans-card {
-      margin-top: 12px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: rgba(8, 12, 17, 0.72);
-      border: 1px solid rgba(102, 179, 230, 0.22);
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: var(--sub-surface);
+      border: 1px solid var(--card-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
       display: grid;
-      gap: 8px;
+      gap: 7px;
     }
     .trans-output {
-      min-height: 54px;
-      max-height: 170px;
+      min-height: 46px;
+      max-height: 136px;
       overflow-y: auto;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: rgba(5, 8, 12, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      font-size: 0.9rem;
-      line-height: 1.45;
-      color: #e6f4f1;
+      padding: 9px 12px;
+      border-radius: 16px 16px 16px 5px;
+      background: var(--bubble-bg);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: inset 0 1px 0 var(--glass-specular);
+      font-size: 0.88rem;
+      line-height: 1.4;
+      color: #f1faf8;
     }
     .trans-line {
       padding: 3px 0;
-      border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
     }
     .trans-line:last-child { border-bottom: none; }
-    .trans-en { font-weight: 600; color: #f1f8f6; }
-    .trans-jp { font-size: 0.74rem; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 1px; }
+    .trans-en { font-weight: 600; color: #f6fcfb; }
+    .trans-jp { font-size: 0.72rem; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 1px; }
     .view-only .trans-controls { display: none; }
 
     /* Interactive Route Diagram & Live Map */
     .map-card {
-      margin-top: 12px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: rgba(8, 12, 17, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: var(--sub-surface);
+      border: 1px solid var(--card-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
       display: grid;
-      gap: 9px;
+      gap: 7px;
     }
     .map-toolbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
     }
     .map-zoom-controls {
       display: inline-flex;
@@ -2418,14 +2473,17 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
     .map-viewport {
       position: relative;
-      height: 274px;
-      border-radius: 12px;
+      height: 248px;
+      border-radius: 15px;
       background: radial-gradient(circle at 50% 45%, rgba(22, 34, 46, 0.92), rgba(7, 11, 16, 0.98));
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
       overflow: hidden;
       cursor: grab;
       touch-action: none;
       user-select: none;
+    }
+    @media (max-width: 960px), (orientation: portrait) {
+      .map-viewport { height: clamp(235px, 34vh, 360px); }
     }
     .map-viewport.dragging { cursor: grabbing; }
     .map-svg {
@@ -2478,16 +2536,18 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 5px 9px;
-      border-radius: 9px;
-      background: rgba(7, 11, 16, 0.86);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(6px);
+      padding: 5px 10px;
+      border-radius: 14px;
+      background: rgba(16, 24, 34, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 var(--glass-specular), 0 6px 18px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(18px) saturate(165%);
+      -webkit-backdrop-filter: blur(18px) saturate(165%);
       font-family: ui-monospace, monospace;
-      font-size: 0.72rem;
+      font-size: 0.71rem;
       font-weight: 700;
-      color: #dce8e6;
-      letter-spacing: 0.03em;
+      color: #e6f2ef;
+      letter-spacing: 0.02em;
     }
     .map-hud-pill.uphill   { border-color: rgba(230, 172, 86, 0.65); color: #ffe2ad; }
     .map-hud-pill.downhill { border-color: rgba(102, 179, 230, 0.65); color: #c7ebff; }
@@ -2525,6 +2585,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         <span class="pill" id="backendPill">Backend: auto</span>
         <span class="pill" id="pinePill">PCSX2 PINE: —</span>
         <span class="pill" id="tailscalePill">Tailscale: Checking</span>
+        <button class="pill pill-btn" id="btnThemeToggle" type="button" title="Toggle between macOS Liquid Glass and Golden Gate themes">Theme: Liquid Glass</button>
         <button class="pill pill-btn" id="btnCheckUpdates" type="button" title="Check GitHub Releases for app updates">Updates</button>
         <button class="pill pill-btn" id="btnViewMode" type="button" title="Toggle full-width cockpit viewer">Cockpit View</button>
         <button class="pill pill-btn warn" id="btnQuitApp" type="button" title="Cleanly stop controller bridge and shut down app">Quit App</button>
@@ -2549,150 +2610,174 @@ _INDEX_HTML = r"""<!DOCTYPE html>
               <button class="pill pill-btn" id="btnLampTest" type="button" title="Preview all controller indicators">Lamp Test</button>
             </div>
           </div>
-          <svg class="deck-svg" id="shinkansenMockSvg" viewBox="0 0 640 374" aria-label="Taito Shinkansen Controller Physical Layout">
+          <svg class="deck-svg" id="shinkansenMockSvg" viewBox="0 0 640 286" aria-label="Taito Shinkansen Controller Physical Layout">
             <defs>
               <linearGradient id="deckBodyGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#5d82ba" />
-                <stop offset="82%" stop-color="#456598" />
-                <stop offset="100%" stop-color="#2c446c" />
+                <stop offset="0%" stop-color="#6b8ec6" />
+                <stop offset="52%" stop-color="#4e70a8" />
+                <stop offset="100%" stop-color="#385485" />
+              </linearGradient>
+              <linearGradient id="deckLipGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#334c7d" />
+                <stop offset="100%" stop-color="#1e2f52" />
               </linearGradient>
               <linearGradient id="bezelGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#29303b" />
-                <stop offset="100%" stop-color="#171b22" />
+                <stop offset="0%" stop-color="#2c313a" />
+                <stop offset="100%" stop-color="#181c23" />
+              </linearGradient>
+              <radialGradient id="watchGoldGrad" cx="42%" cy="35%" r="60%">
+                <stop offset="0%" stop-color="#f7df94" />
+                <stop offset="55%" stop-color="#cfa247" />
+                <stop offset="100%" stop-color="#7c5b1e" />
+              </radialGradient>
+              <linearGradient id="gripRubberGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#363c46" />
+                <stop offset="48%" stop-color="#1c2026" />
+                <stop offset="100%" stop-color="#0d1014" />
               </linearGradient>
             </defs>
 
-            <!-- Horn Foot Pedal (bottom-left beneath Brake handle) -->
-            <g class="deck-pedal" id="mockPedal">
-              <rect x="46" y="330" width="76" height="36" rx="8" fill="#2c4268" stroke="#4f6d9e" stroke-width="1.5" />
-              <rect class="pedal-face" x="54" y="336" width="60" height="24" rx="5" fill="#4669a3" stroke="#7c9fd4" stroke-width="1" />
-              <line x1="60" y1="342" x2="108" y2="342" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
-              <line x1="60" y1="347" x2="108" y2="347" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
-              <line x1="60" y1="352" x2="108" y2="352" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
-              <text x="84" y="372" text-anchor="middle" font-size="8.5" fill="#9fb2ae" font-family="ui-monospace, monospace">HORN PEDAL</text>
+            <!-- Horn Foot Pedal (tucked neatly beneath left brake gate) -->
+            <g class="deck-pedal" id="mockPedal" transform="translate(0, -88)">
+              <rect x="46" y="330" width="76" height="32" rx="7" fill="#2c446c" stroke="#5c7fb8" stroke-width="1.3" />
+              <rect class="pedal-face" x="54" y="335" width="60" height="21" rx="4.5" fill="#4669a3" stroke="#85a7de" stroke-width="1" />
+              <line x1="60" y1="341" x2="108" y2="341" stroke="rgba(255,255,255,0.22)" stroke-width="1.4" />
+              <line x1="60" y1="346" x2="108" y2="346" stroke="rgba(255,255,255,0.22)" stroke-width="1.4" />
+              <line x1="60" y1="351" x2="108" y2="351" stroke="rgba(255,255,255,0.22)" stroke-width="1.4" />
+              <text x="84" y="368" text-anchor="middle" font-size="7.5" fill="#9fb2ae" font-family="ui-monospace, monospace">HORN PEDAL</text>
             </g>
 
-            <!-- Upper Charcoal Telemetry Console -->
-            <rect x="28" y="8" width="584" height="126" rx="14" fill="url(#bezelGrad)" stroke="#4c648e" stroke-width="3" />
-            <!-- Pocket Watch Recess (Upper Left) -->
-            <circle cx="88" cy="70" r="40" fill="#0d1117" stroke="#364152" stroke-width="2" />
-            <circle cx="88" cy="70" r="26" fill="none" stroke="rgba(230,172,86,0.28)" stroke-width="1.5" stroke-dasharray="3 3" />
-            <text x="88" y="73" text-anchor="middle" font-size="8" fill="#6b7d80" font-family="ui-monospace, monospace">WATCH</text>
+            <!-- Upper Molded Blue Rim & Charcoal Telemetry Hood -->
+            <rect x="34" y="4" width="572" height="106" rx="16" fill="url(#deckBodyGrad)" stroke="#8ab0e6" stroke-width="1.3" />
+            <rect x="42" y="9" width="556" height="96" rx="12" fill="url(#bezelGrad)" stroke="#12151b" stroke-width="1.5" />
 
-            <!-- Telemetry Glass Display Window -->
-            <rect x="142" y="13" width="358" height="116" rx="8" fill="#070a0e" stroke="#384454" stroke-width="1.5" />
+            <!-- Brass Shinkansen Pocket Watch Well (Upper Left) -->
+            <g transform="translate(96, 57)">
+              <circle cx="0" cy="0" r="34" fill="#0d1016" stroke="#363e4b" stroke-width="2" />
+              <circle cx="0" cy="0" r="24" fill="url(#watchGoldGrad)" stroke="#f6dfa0" stroke-width="1.2" />
+              <circle cx="0" cy="0" r="19" fill="none" stroke="rgba(60,40,10,0.45)" stroke-width="1" />
+              <rect x="-4" y="-29" width="8" height="6" rx="2" fill="#cfa247" stroke="#f7df94" stroke-width="0.7" />
+              <text x="0" y="2.5" text-anchor="middle" font-size="6" font-weight="800" fill="#3a280a" font-family="serif">SHINKANSEN</text>
+            </g>
+
+            <!-- Glossy Smoked Glass Telemetry Display -->
+            <rect x="142" y="13" width="358" height="88" rx="7" fill="#06090d" stroke="#3b4657" stroke-width="1.4" />
+            <path d="M 156 44 Q 208 24 272 22 L 486 22" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1" />
             <g id="mockSpeedBars"></g>
             <!-- ATC Ring + Value -->
-            <circle cx="196" cy="56" r="19" fill="#0d131a" stroke="#2c3a47" stroke-width="2.5" id="mockAtcRing" />
-            <text x="196" y="60" text-anchor="middle" font-size="11.5" font-weight="700" fill="#68c5a8" font-family="ui-monospace, monospace" id="mockAtcTxt">---</text>
-            <text x="196" y="83" text-anchor="middle" font-size="7" fill="#8ea19d" font-family="ui-monospace, monospace">ATC</text>
+            <circle cx="198" cy="52" r="15.5" fill="#0b1117" stroke="#2c3a47" stroke-width="2.2" id="mockAtcRing" />
+            <text x="198" y="55.5" text-anchor="middle" font-size="10.5" font-weight="800" fill="#68c5a8" font-family="ui-monospace, monospace" id="mockAtcTxt">---</text>
+            <text x="172" y="55" text-anchor="middle" font-size="6.5" fill="#8ea19d" font-family="ui-monospace, monospace">ATC</text>
             <!-- 10-LED Limit Approach Bar -->
             <g id="mockApprBars"></g>
             <!-- Speed Digital Readout -->
-            <text x="366" y="73" text-anchor="end" font-size="26" font-weight="700" fill="#e36e65" font-family="ui-monospace, monospace" id="mockSpdTxt">000</text>
-            <text x="372" y="73" text-anchor="start" font-size="9" fill="#9fb2ae" font-family="ui-monospace, monospace">km/h</text>
+            <text x="366" y="61" text-anchor="end" font-size="22" font-weight="800" fill="#e36e65" font-family="ui-monospace, monospace" id="mockSpdTxt">000</text>
+            <text x="372" y="61" text-anchor="start" font-size="8.5" fill="#9fb2ae" font-family="ui-monospace, monospace">km/h</text>
 
-            <!-- 8 Fault & Cab Indicator Lamps (on Controller Console Glass) -->
+            <!-- 8 Fault & Cab Indicator Lamps (Compact Console Strip) -->
             <g id="mockMiniLamps">
-              <g class="svg-lamp" id="lamp-kiki_kaihou"><rect x="150" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="170.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">機器開放</text><text x="170.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">CUTOUT</text></g>
-              <g class="svg-lamp" id="lamp-junbi_miryou"><rect x="193" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="213.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">準備未了</text><text x="213.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">NOT RDY</text></g>
-              <g class="svg-lamp" id="lamp-daisha"><rect x="236" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="256.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">台車</text><text x="256.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">BOGIE</text></g>
-              <g class="svg-lamp" id="lamp-atc"><rect x="279" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="299.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="ui-monospace, monospace">ATC</text><text x="299.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">SIGNAL</text></g>
-              <g class="svg-lamp" id="lamp-vcb"><rect x="322" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="342.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="ui-monospace, monospace">VCB</text><text x="342.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">BREAKER</text></g>
-              <g class="svg-lamp" id="lamp-denki_kiki"><rect x="365" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="385.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">電気機器</text><text x="385.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">ELEC EQ</text></g>
-              <g class="svg-lamp" id="lamp-densei_shikkou"><rect x="408" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="428.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">電制失効</text><text x="428.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">REGEN</text></g>
-              <g class="svg-lamp" id="lamp-kinkyuu_brake"><rect x="451" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="471.5" y="94.5" text-anchor="middle" font-size="6" fill="#9fb2ae" font-family="sans-serif">緊急ブレーキ</text><text x="471.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">EMERG</text></g>
+              <g class="svg-lamp" id="lamp-kiki_kaihou"><rect x="150" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="170.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="sans-serif">機器開放</text><text x="170.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">CUTOUT</text></g>
+              <g class="svg-lamp" id="lamp-junbi_miryou"><rect x="193" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="213.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="sans-serif">準備未了</text><text x="213.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">NOT RDY</text></g>
+              <g class="svg-lamp" id="lamp-daisha"><rect x="236" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="256.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="sans-serif">台車</text><text x="256.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">BOGIE</text></g>
+              <g class="svg-lamp" id="lamp-atc"><rect x="279" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="299.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="ui-monospace, monospace">ATC</text><text x="299.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">SIGNAL</text></g>
+              <g class="svg-lamp" id="lamp-vcb"><rect x="322" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="342.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="ui-monospace, monospace">VCB</text><text x="342.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">BREAKER</text></g>
+              <g class="svg-lamp" id="lamp-denki_kiki"><rect x="365" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="385.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="sans-serif">電気機器</text><text x="385.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">ELEC EQ</text></g>
+              <g class="svg-lamp" id="lamp-densei_shikkou"><rect x="408" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="428.5" y="74.5" text-anchor="middle" font-size="5.6" fill="#9fb2ae" font-family="sans-serif">電制失効</text><text x="428.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">REGEN</text></g>
+              <g class="svg-lamp" id="lamp-kinkyuu_brake"><rect x="451" y="68" width="41" height="14" rx="2.2" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="471.5" y="74.5" text-anchor="middle" font-size="5.4" fill="#9fb2ae" font-family="sans-serif">緊急ブレーキ</text><text x="471.5" y="80" text-anchor="middle" font-size="4.4" fill="#708480" font-family="ui-monospace, monospace">EMERG</text></g>
             </g>
 
             <!-- 16-Car Formation Bar (1U-4U) & Diamonds -->
             <g id="unitBar"></g>
-            <text class="svg-dia" id="dia-0" x="234" y="126.5" text-anchor="middle">◆ 1U–2U</text>
-            <text class="svg-dia" id="dia-1" x="408" y="126.5" text-anchor="middle">◆ 3U–4U</text>
+            <text class="svg-dia" id="dia-0" x="234" y="99" text-anchor="middle">◆ 1U–2U</text>
+            <text class="svg-dia" id="dia-1" x="408" y="99" text-anchor="middle">◆ 3U–4U</text>
 
-            <!-- Door Interlock Plaque & Lamp (戸じめ) -->
-            <rect x="524" y="34" width="60" height="22" rx="4" fill="#10151b" stroke="#475569" stroke-width="1" />
-            <text x="554" y="49" text-anchor="middle" font-size="11" font-weight="700" fill="#d9e3e0" font-family="sans-serif">戸じめ</text>
-            <circle cx="554" cy="86" r="19" fill="#1b222c" stroke="#4b5563" stroke-width="2" id="mockDoorOrb" />
+            <!-- Door Interlock Plaque & Frosted Dome Lamp (戸じめ) -->
+            <rect x="520" y="25" width="54" height="19" rx="4" fill="#10151b" stroke="#475569" stroke-width="1" />
+            <text x="547" y="38" text-anchor="middle" font-size="10" font-weight="700" fill="#d9e3e0" font-family="sans-serif">戸じめ</text>
+            <circle cx="547" cy="70" r="16.5" fill="#1b222c" stroke="#626f82" stroke-width="2" id="mockDoorOrb" />
 
-            <!-- Lower Blue Shinkansen Control Deck -->
-            <path d="M 22 134 L 618 134 L 618 320 Q 618 336 600 336 L 478 336 Q 454 316 422 316 L 218 316 Q 186 316 162 336 L 40 336 Q 22 336 22 320 Z" fill="url(#deckBodyGrad)" stroke="#7da1d8" stroke-width="1.5" />
-            <text x="108" y="308" font-size="12" font-weight="800" letter-spacing="1.5" fill="rgba(236,243,255,0.82)" font-family="sans-serif">TAITO</text>
-            <text x="458" y="158" font-size="10.5" font-weight="800" fill="rgba(236,243,255,0.86)" font-family="sans-serif">電車でGO! 新幹線</text>
+            <!-- Lower Blue Shinkansen Control Deck + Sculpted Navy Front Palm Lip -->
+            <path d="M 26 110 L 614 110 L 614 242 Q 614 256 596 256 L 478 256 Q 454 238 422 238 L 218 238 Q 186 238 162 256 L 44 256 Q 26 256 26 242 Z" fill="url(#deckBodyGrad)" stroke="#8ab0e6" stroke-width="1.3" />
+            <path d="M 27 232 Q 162 232 184 219 L 456 219 Q 478 232 613 232 L 613 242 Q 613 256 596 256 L 478 256 Q 454 238 422 238 L 218 238 Q 186 238 162 256 L 44 256 Q 27 256 27 242 Z" fill="url(#deckLipGrad)" />
+            <text x="128" y="218" font-size="11" font-weight="900" letter-spacing="1.5" fill="rgba(240,246,255,0.85)" font-family="sans-serif">TAITO</text>
+            <text x="462" y="130" font-size="9.5" font-weight="800" fill="rgba(240,246,255,0.88)" font-family="sans-serif">電車でGO! 新幹線</text>
 
-            <!-- Left Slot: Brake Handle (EB at Top .. B1 .. Release at Bottom) -->
-            <rect x="54" y="154" width="24" height="148" rx="6" fill="#0d1421" stroke="#2c446c" stroke-width="1.5" />
-            <rect x="61" y="160" width="10" height="136" rx="4" fill="#05080d" />
-            <rect x="61" y="160" width="10" height="16" rx="2" fill="rgba(227,110,101,0.62)" />
-            <text x="66" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fca5a5" font-family="ui-monospace, monospace">EB</text>
-            <text x="86" y="295" text-anchor="start" font-size="7.5" font-weight="700" fill="#cbd5e1" font-family="ui-monospace, monospace">切/Rel</text>
-            <text x="66" y="315" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e6ac56" font-family="ui-monospace, monospace" id="mockBrakeBadge">Rel</text>
+            <!-- Left Slot: Brake Handle (EB at Top .. Release at Bottom) -->
+            <rect x="60" y="122" width="22" height="100" rx="5" fill="#131c2e" stroke="#2c446c" stroke-width="1.3" />
+            <rect x="66" y="127" width="10" height="90" rx="3" fill="#06090f" />
+            <rect x="66" y="127" width="10" height="11" rx="2" fill="rgba(227,110,101,0.65)" />
+            <text x="71" y="119" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fca5a5" font-family="ui-monospace, monospace">EB</text>
+            <text x="89" y="216" text-anchor="start" font-size="7" font-weight="700" fill="#cbd5e1" font-family="ui-monospace, monospace">切/Rel</text>
+            <text x="71" y="233" text-anchor="middle" font-size="8" font-weight="700" fill="#e6ac56" font-family="ui-monospace, monospace" id="mockBrakeBadge">Rel</text>
             <g class="deck-handle" id="mockBrakeGrip">
-              <rect x="14" y="156" width="58" height="22" rx="6" fill="#181c22" stroke="#4b5563" stroke-width="1.5" />
-              <rect x="24" y="160" width="20" height="14" rx="3" fill="#272e3a" />
+              <path d="M 68 131 L 52 131 Q 44 131 44 135 L 68 135 Z" fill="#14181f" />
+              <rect x="16" y="124" width="46" height="19" rx="6.5" fill="url(#gripRubberGrad)" stroke="#626d7f" stroke-width="1.2" />
+              <rect x="22" y="128" width="22" height="4" rx="2" fill="rgba(255,255,255,0.13)" />
             </g>
 
             <!-- Left-Center: Physical Cross D-Pad -->
-            <g transform="translate(174, 232)">
-              <circle cx="0" cy="0" r="40" fill="rgba(13,20,33,0.34)" />
-              <circle cx="0" cy="0" r="7" fill="#3a4c6e" />
+            <g transform="translate(182, 174)">
+              <circle cx="0" cy="0" r="31" fill="rgba(13,20,33,0.30)" />
+              <circle cx="0" cy="0" r="6" fill="#3a4c6e" />
               <g class="deck-key" id="mockDpadUp">
-                <polygon points="0,-34 -12,-14 12,-14" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
-                <text x="0" y="-17" text-anchor="middle" font-size="8" fill="#e2e8f0">▲</text>
+                <polygon points="0,-26 -10,-10 10,-10" fill="#5b687d" stroke="#aab7cc" stroke-width="0.9" />
+                <text x="0" y="-13" text-anchor="middle" font-size="7" fill="#eef4ff">▲</text>
               </g>
               <g class="deck-key" id="mockDpadDown">
-                <polygon points="0,34 -12,14 12,14" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
-                <text x="0" y="24" text-anchor="middle" font-size="8" fill="#e2e8f0">▼</text>
+                <polygon points="0,26 -10,10 10,10" fill="#5b687d" stroke="#aab7cc" stroke-width="0.9" />
+                <text x="0" y="19" text-anchor="middle" font-size="7" fill="#eef4ff">▼</text>
               </g>
               <g class="deck-key" id="mockDpadLeft">
-                <polygon points="-34,0 -14,-12 -14,12" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
-                <text x="-21" y="3" text-anchor="middle" font-size="8" fill="#e2e8f0">◀</text>
+                <polygon points="-26,0 -10,-10 -10,10" fill="#5b687d" stroke="#aab7cc" stroke-width="0.9" />
+                <text x="-16" y="2.5" text-anchor="middle" font-size="7" fill="#eef4ff">◀</text>
               </g>
               <g class="deck-key" id="mockDpadRight">
-                <polygon points="34,0 14,-12 14,12" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
-                <text x="21" y="3" text-anchor="middle" font-size="8" fill="#e2e8f0">▶</text>
+                <polygon points="26,0 10,-10 10,10" fill="#5b687d" stroke="#aab7cc" stroke-width="0.9" />
+                <text x="16" y="2.5" text-anchor="middle" font-size="7" fill="#eef4ff">▶</text>
               </g>
             </g>
 
             <!-- Upper-Center: SELECT & START -->
             <g class="deck-key" id="mockBtnSelect">
-              <rect x="256" y="170" width="44" height="16" rx="5" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
-              <text x="278" y="164" text-anchor="middle" font-size="8" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">SELECT</text>
+              <rect x="256" y="138" width="42" height="13" rx="6" fill="#5b687d" stroke="#b2bfd4" stroke-width="0.9" />
+              <text x="277" y="132" text-anchor="middle" font-size="7.2" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">SELECT</text>
             </g>
             <g class="deck-key" id="mockBtnStart">
-              <rect x="330" y="170" width="44" height="16" rx="5" fill="#4b5769" stroke="#9aa6b8" stroke-width="1" />
-              <text x="352" y="164" text-anchor="middle" font-size="8" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">START</text>
+              <rect x="330" y="138" width="42" height="13" rx="6" fill="#5b687d" stroke="#b2bfd4" stroke-width="0.9" />
+              <text x="351" y="132" text-anchor="middle" font-size="7.2" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">START</text>
             </g>
 
-            <!-- Right-Center: Physical D / A / B / C Diamond (Top=D, Left=A, Bottom=B, Right=C) -->
-            <g transform="translate(420, 232)">
-              <circle cx="0" cy="0" r="54" fill="rgba(13,20,33,0.28)" />
+            <!-- Right-Center: Physical D / A / B / C Diamond -->
+            <g transform="translate(420, 174)">
+              <circle cx="0" cy="0" r="42" fill="rgba(13,20,33,0.26)" />
               <g class="deck-key" id="mockBtnD">
-                <circle cx="0" cy="-34" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
-                <text x="0" y="-29" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">D</text>
+                <circle cx="0" cy="-25" r="12" fill="#5e6b7f" stroke="#b9c6db" stroke-width="1.2" />
+                <text x="0" y="-21" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff" font-family="ui-monospace, monospace">D</text>
               </g>
               <g class="deck-key" id="mockBtnA">
-                <circle cx="-36" cy="0" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
-                <text x="-36" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">A</text>
+                <circle cx="-27" cy="0" r="12" fill="#5e6b7f" stroke="#b9c6db" stroke-width="1.2" />
+                <text x="-27" y="4" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff" font-family="ui-monospace, monospace">A</text>
               </g>
               <g class="deck-key" id="mockBtnC">
-                <circle cx="36" cy="0" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
-                <text x="36" y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">C</text>
+                <circle cx="27" cy="0" r="12" fill="#5e6b7f" stroke="#b9c6db" stroke-width="1.2" />
+                <text x="27" y="4" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff" font-family="ui-monospace, monospace">C</text>
               </g>
               <g class="deck-key" id="mockBtnB">
-                <circle cx="0" cy="34" r="15" fill="#526074" stroke="#a6b2c4" stroke-width="1.5" />
-                <text x="0" y="39" text-anchor="middle" font-size="13" font-weight="700" fill="#f1f5f9" font-family="ui-monospace, monospace">B</text>
+                <circle cx="0" cy="25" r="12" fill="#5e6b7f" stroke="#b9c6db" stroke-width="1.2" />
+                <text x="0" y="29" text-anchor="middle" font-size="10.5" font-weight="800" fill="#ffffff" font-family="ui-monospace, monospace">B</text>
               </g>
             </g>
 
             <!-- Right Slot: Power Handle (Neutral N at Top .. P13 Full Power at Bottom) -->
-            <rect x="556" y="154" width="24" height="148" rx="6" fill="#0d1421" stroke="#2c446c" stroke-width="1.5" />
-            <rect x="563" y="160" width="10" height="136" rx="4" fill="#05080d" />
-            <text x="568" y="149" text-anchor="middle" font-size="8.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">N/切</text>
-            <text x="548" y="295" text-anchor="end" font-size="7.5" font-weight="700" fill="#94f0d6" font-family="ui-monospace, monospace">P13</text>
-            <text x="568" y="315" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64d2b4" font-family="ui-monospace, monospace" id="mockPowerBadge">N</text>
+            <rect x="558" y="122" width="22" height="100" rx="5" fill="#131c2e" stroke="#2c446c" stroke-width="1.3" />
+            <rect x="564" y="127" width="10" height="90" rx="3" fill="#06090f" />
+            <text x="569" y="119" text-anchor="middle" font-size="7.5" font-weight="700" fill="#dce8ff" font-family="ui-monospace, monospace">N/切</text>
+            <text x="549" y="216" text-anchor="end" font-size="7" font-weight="700" fill="#94f0d6" font-family="ui-monospace, monospace">P13</text>
+            <text x="569" y="233" text-anchor="middle" font-size="8" font-weight="700" fill="#64d2b4" font-family="ui-monospace, monospace" id="mockPowerBadge">N</text>
             <g class="deck-handle" id="mockPowerGrip">
-              <rect x="562" y="156" width="60" height="22" rx="6" fill="#181c22" stroke="#4b5563" stroke-width="1.5" />
-              <rect x="590" y="160" width="22" height="14" rx="3" fill="#272e3a" />
+              <path d="M 568 131 L 584 131 Q 592 131 592 135 L 568 135 Z" fill="#14181f" />
+              <rect x="572" y="124" width="48" height="19" rx="6.5" fill="url(#gripRubberGrad)" stroke="#626d7f" stroke-width="1.2" />
+              <rect x="590" y="128" width="22" height="4" rx="2" fill="rgba(255,255,255,0.13)" />
             </g>
           </svg>
         </div>
@@ -3048,29 +3133,32 @@ _INDEX_HTML = r"""<!DOCTYPE html>
 
       const sb = [];
       for (let i = 1; i <= 22; i++) {
-        const bx = 160 + (i - 1) * 14.5;
-        const bh = 8 + Math.round((i / 22) * 5);
-        sb.push(`<rect id="mockBar-${i}" x="${bx.toFixed(1)}" y="${(32 - bh).toFixed(1)}" width="10" height="${bh}" rx="1.5" fill="rgba(255,255,255,0.10)" />`);
+        const bx = 158 + (i - 1) * 14.5;
+        // Authentic upward sweeping curve across left third (0 -> 150 km/h), flat crown across top
+        const curveT = Math.max(0, 1 - (i - 1) / 8.0);
+        const by = 18 + Math.round(curveT * curveT * 14);
+        const rot = -Math.round(curveT * 14);
+        sb.push(`<rect id="mockBar-${i}" x="${bx.toFixed(1)}" y="${by}" width="10" height="4.5" rx="1.2" transform="rotate(${rot} ${(bx + 5).toFixed(1)} ${by + 2})" fill="rgba(255,255,255,0.10)" />`);
       }
       $("mockSpeedBars").innerHTML = sb.join("");
 
       const ab = [];
       for (let i = 0; i < 10; i++) {
         const ax = 248 + i * 14.5;
-        ab.push(`<rect id="mockAppr-${i}" x="${ax.toFixed(1)}" y="39" width="11" height="5" rx="1" fill="rgba(255,255,255,0.10)" />`);
+        ab.push(`<rect id="mockAppr-${i}" x="${ax.toFixed(1)}" y="34" width="11" height="4.5" rx="1" fill="rgba(255,255,255,0.10)" />`);
       }
       $("mockApprBars").innerHTML = ab.join("");
 
       const mc = [];
       for (let u = 1; u <= 4; u++) {
         const ux = 150 + (u - 1) * 86;
-        mc.push(`<text x="${ux + 3}" y="114" font-size="5.5" font-weight="700" fill="#8ea19d" font-family="ui-monospace, monospace">${u}U</text>`);
+        mc.push(`<text x="${ux + 3}" y="91" font-size="5" font-weight="700" fill="#8ea19d" font-family="ui-monospace, monospace">${u}U</text>`);
       }
       for (let c = 1; c <= 16; c++) {
         const grp = Math.floor((c - 1) / 4);
         const cx = 162 + (c - 1) * 18.8 + grp * 10;
-        mc.push(`<rect id="mockMiniCar-${c}" x="${cx.toFixed(1)}" y="107" width="15.5" height="9" rx="1.5" fill="rgba(255,255,255,0.09)" />`);
-        mc.push(`<text x="${(cx + 7.75).toFixed(1)}" y="113.5" text-anchor="middle" font-size="5.5" font-weight="700" fill="#9fb2ae" font-family="ui-monospace, monospace" pointer-events="none">${c}</text>`);
+        mc.push(`<rect id="mockMiniCar-${c}" x="${cx.toFixed(1)}" y="85" width="15.5" height="7.5" rx="1.4" fill="rgba(255,255,255,0.09)" />`);
+        mc.push(`<text x="${(cx + 7.75).toFixed(1)}" y="90.8" text-anchor="middle" font-size="5" font-weight="700" fill="#9fb2ae" font-family="ui-monospace, monospace" pointer-events="none">${c}</text>`);
       }
       $("unitBar").innerHTML = mc.join("");
     }
@@ -3308,8 +3396,8 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         $("mockAtcRing").setAttribute("stroke", atc > 0 ? (dispSpeed > atc ? "#e36e65" : "#68c5a8") : "#2c3a47");
         $("mockDoorOrb").setAttribute("fill", closed ? "#dcfce7" : "#1b222c");
         $("mockDoorOrb").setAttribute("stroke", closed ? "#68c5a8" : "#4b5563");
-        const brakeY = ((8 - Math.max(0, Math.min(8, bIdx))) / 8) * 124;
-        const powerY = (Math.max(0, Math.min(13, pIdx)) / 13) * 124;
+        const brakeY = ((8 - Math.max(0, Math.min(8, bIdx))) / 8) * 74;
+        const powerY = (Math.max(0, Math.min(13, pIdx)) / 13) * 74;
         $("mockBrakeGrip").style.transform = `translateY(${brakeY.toFixed(1)}px)`;
         $("mockBrakeBadge").textContent = inp.brake_label || "Rel";
         $("mockBrakeBadge").setAttribute("fill", bIdx >= 8 ? "#e36e65" : "#e6ac56");
@@ -4365,6 +4453,25 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           } finally {
             btn.disabled = false;
           }
+        });
+      }
+
+      if ($("btnThemeToggle")) {
+        const applyUiTheme = (themeName) => {
+          const t = themeName === "goldengate" ? "goldengate" : "liquid";
+          document.body.dataset.theme = t;
+          $("btnThemeToggle").textContent = t === "goldengate" ? "Theme: Golden Gate" : "Theme: Liquid Glass";
+          $("btnThemeToggle").className = t === "goldengate" ? "pill pill-btn on" : "pill pill-btn";
+          try { localStorage.setItem("taito_cab_ui_theme", t); } catch (_e) {}
+        };
+        try {
+          applyUiTheme(localStorage.getItem("taito_cab_ui_theme") || "liquid");
+        } catch (_e) {
+          applyUiTheme("liquid");
+        }
+        $("btnThemeToggle").addEventListener("click", () => {
+          const next = document.body.dataset.theme === "goldengate" ? "liquid" : "goldengate";
+          applyUiTheme(next);
         });
       }
 
