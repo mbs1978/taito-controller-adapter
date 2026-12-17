@@ -43,6 +43,7 @@ from .retroarch_config import (
     generate_retroarch_files,
     inspect_retroarch_setup,
 )
+from .route_diagrams import get_route_diagram, summarize_map_progress
 from .screen_translator import (
     DEFAULT_AI_SERVICE_PORT,
     capture_emulator_window,
@@ -381,6 +382,8 @@ class BridgeController:
         self._last_start_params: dict[str, object] | None = None
         self._last_door_closed: bool | None = None
         self._door_station_stops: int = 0
+        self._map_progress_km: float = 0.0
+        self._last_map_ts: float = time.monotonic()
         self._base_args = base_args or argparse.Namespace()
         self._read_only = read_only
         self._listen_host = listen_host
@@ -445,6 +448,7 @@ class BridgeController:
             },
             "updated_at": time.time(),
             "route": passenger_occupancy_summary(default_route),
+            "map": self._build_map_state(default_route.id, 0.0),
             "translation": {
                 "mode": "off",
                 "engine": "auto",
@@ -460,6 +464,23 @@ class BridgeController:
             },
         }
         self._state["panel"] = compute_panel_indicators(self._state)
+
+    def _build_map_state(
+        self,
+        route_id: str,
+        progress_km: float,
+        *,
+        speed_kmh: int = 0,
+        source: str = "standby",
+    ) -> dict[str, object] | None:
+        diag = get_route_diagram(route_id)
+        if diag is None:
+            return None
+        summary = summarize_map_progress(diag, progress_km)
+        summary["route_id"] = route_id
+        summary["speed_kmh"] = speed_kmh
+        summary["position_source"] = source
+        return summary
 
     def snapshot(self) -> dict[str, object]:
         with self._lock:
@@ -513,17 +534,44 @@ class BridgeController:
                     cur_inp = dict(self._state["input"])  # type: ignore[arg-type]
                     cur_inp.update(inp)
                     self._state["input"] = cur_inp
+                    now_m = time.monotonic()
+                    dt = max(0.0, min(1.5, now_m - self._last_map_ts))
+                    self._last_map_ts = now_m
+                    leds_cur = self._state.get("leds") or {}
+                    live_spd = int(leds_cur.get("speedometer") or 0) if isinstance(leds_cur, dict) else 0
+                    det_cur = self._state.get("detection") or {}
+                    leds_on = bool(det_cur.get("leds_supported")) if isinstance(det_cur, dict) else False
+                    if live_spd == 0 and not leds_on and self._state.get("controller") == "shinkansen":
+                        p_idx = int(cur_inp.get("power_index") or 0)
+                        b_idx = int(cur_inp.get("brake_index") or 0)
+                        est_spd = min(130, p_idx * 14) if (p_idx > 0 and b_idx == 0) else 0
+                        if est_spd > 0 and dt > 0:
+                            self._map_progress_km += (est_spd / 3600.0) * dt
+                            cur_r = self._state.get("route") or {}
+                            cur_rid = str(cur_r.get("route_id") or "") if isinstance(cur_r, dict) else ""
+                            self._state["map"] = self._build_map_state(
+                                cur_rid,
+                                self._map_progress_km,
+                                speed_kmh=est_spd,
+                                source="estimated",
+                            )
             elif kind == "leds":
                 leds = ev.get("leds")
                 if isinstance(leds, dict):
                     self._state["leds"] = leds
                     door_closed = bool(leds.get("door_lamp"))
                     spd = int(leds.get("speedometer") or 0)
+                    now_m = time.monotonic()
+                    dt = max(0.0, min(2.0, now_m - self._last_map_ts))
+                    self._last_map_ts = now_m
+                    cur_route_state = self._state.get("route") or {}
+                    cur_rid = str(cur_route_state.get("route_id") or "") if isinstance(cur_route_state, dict) else ""
+                    if spd > 0 and dt > 0:
+                        self._map_progress_km += (spd / 3600.0) * dt
                     if self._last_door_closed is True and not door_closed and spd == 0:
                         self._door_station_stops += 1
-                        cur_route_state = self._state.get("route") or {}
                         cur_route = resolve_route_profile(
-                            str(cur_route_state.get("route_id") or "") if isinstance(cur_route_state, dict) else None,
+                            cur_rid or None,
                             game_id=str(self._state.get("game_id") or ""),
                             profile_id=str(self._state.get("profile_id") or ""),
                         )
@@ -533,6 +581,14 @@ class BridgeController:
                         min_pax = max(8, int(cur_route.seated_capacity * 0.22))
                         next_pax = max(min_pax, min(cur_route.max_capacity, cur_pax + swing))
                         self._state["route"] = passenger_occupancy_summary(cur_route, next_pax)
+                        cur_rid = cur_route.id
+                    if cur_rid:
+                        self._state["map"] = self._build_map_state(
+                            cur_rid,
+                            self._map_progress_km,
+                            speed_kmh=spd,
+                            source="telemetry",
+                        )
                     self._last_door_closed = door_closed
             elif kind == "game":
                 self._state["game"] = {
@@ -605,6 +661,8 @@ class BridgeController:
                 valid = routes_for_game(game_id=matched_gid, profile_id=matched_pid)
                 if not any(r.id == cur_rid for r in valid):
                     self._state["route"] = passenger_occupancy_summary(valid[0])
+                    self._map_progress_km = 0.0
+                    self._state["map"] = self._build_map_state(valid[0].id, 0.0)
                     changed = True
             snap = json.loads(json.dumps(self._state)) if changed else None
         if snap is not None:
@@ -692,9 +750,14 @@ class BridgeController:
             if chosen_route_id and any(r.id == chosen_route_id for r in valid_routes):
                 target_route = resolve_route_profile(chosen_route_id)
                 self._state["route"] = passenger_occupancy_summary(target_route)
+                if target_route.id != cur_rid:
+                    self._map_progress_km = 0.0
+                self._state["map"] = self._build_map_state(target_route.id, self._map_progress_km)
             elif not any(r.id == cur_rid for r in valid_routes):
                 target_route = valid_routes[0]
                 self._state["route"] = passenger_occupancy_summary(target_route)
+                self._map_progress_km = 0.0
+                self._state["map"] = self._build_map_state(target_route.id, 0.0)
             self._state["auto_follow"] = auto_follow
             self._state["backend"] = backend
             self._state["error"] = ""
@@ -853,6 +916,16 @@ class BridgeController:
                 target_pax = cur_pax
 
             self._state["route"] = passenger_occupancy_summary(route, target_pax)
+            if cur_rid != route.id:
+                self._map_progress_km = 0.0
+            if "station_index" in params and params["station_index"] is not None:
+                diag = get_route_diagram(route.id)
+                if diag is not None and diag.stations:
+                    idx = max(0, min(len(diag.stations) - 1, int(params["station_index"])))  # type: ignore[arg-type]
+                    self._map_progress_km = diag.stations[idx].km
+            elif "progress_km" in params and params["progress_km"] is not None:
+                self._map_progress_km = max(0.0, float(params["progress_km"]))  # type: ignore[arg-type]
+            self._state["map"] = self._build_map_state(route.id, self._map_progress_km)
             snap = json.loads(json.dumps(self._state))
         self._broadcast({"type": "snapshot", "state": snap})
         return snap
@@ -2285,6 +2358,101 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .trans-en { font-weight: 600; color: #f1f8f6; }
     .trans-jp { font-size: 0.74rem; color: var(--muted); font-family: ui-monospace, monospace; margin-top: 1px; }
     .view-only .trans-controls { display: none; }
+
+    /* Interactive Route Diagram & Live Map */
+    .map-card {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(8, 12, 17, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: grid;
+      gap: 9px;
+    }
+    .map-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .map-zoom-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .map-viewport {
+      position: relative;
+      height: 245px;
+      border-radius: 12px;
+      background: radial-gradient(circle at 50% 45%, rgba(22, 34, 46, 0.92), rgba(7, 11, 16, 0.98));
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .map-viewport.dragging { cursor: grabbing; }
+    .map-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .map-station { cursor: pointer; }
+    .map-station circle { transition: r 0.16s ease, fill 0.16s ease; }
+    .map-station:hover circle { filter: drop-shadow(0 0 5px rgba(255,255,255,0.65)); }
+    @keyframes trainPing {
+      0%, 100% { r: 10; opacity: 0.55; }
+      50% { r: 17; opacity: 0.12; }
+    }
+    .map-train-pulse { animation: trainPing 1.6s ease-in-out infinite; }
+    .map-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .map-ahead-legend {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .map-hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 9px;
+      border-radius: 9px;
+      background: rgba(7, 11, 16, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(6px);
+      font-family: ui-monospace, monospace;
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: #dce8e6;
+      letter-spacing: 0.03em;
+    }
+    .map-hud-pill.uphill   { border-color: rgba(230, 172, 86, 0.65); color: #ffe2ad; }
+    .map-hud-pill.downhill { border-color: rgba(102, 179, 230, 0.65); color: #c7ebff; }
+    .map-hud-pill.curve    { border-color: rgba(104, 197, 168, 0.55); color: #ccf7ea; }
+    .map-hud-sub {
+      font-size: 0.62rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      display: block;
+      line-height: 1.05;
+    }
   </style>
 </head>
 <body data-mood="coast">
@@ -2490,6 +2658,64 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
         <div class="btn-spatial" id="buttonMatrix" style="display:none"></div>
+
+        <!-- Interactive Live Railway Route Diagram & Position Map -->
+        <div class="map-card" id="routeMapCard">
+          <div class="map-toolbar">
+            <div>
+              <div class="stat-label" id="mapTitle">Route Diagram &amp; Live Location</div>
+              <div style="font-size:0.84rem;font-weight:600;margin-top:2px" id="mapStatusText">Standby · Select a train route</div>
+            </div>
+            <div class="map-zoom-controls">
+              <span class="pill" id="mapLineBadge">—</span>
+              <button class="btn sm" type="button" id="btnMapZoomOut" title="Zoom Out (-)">−</button>
+              <span class="pill" id="mapZoomLabel">1.0x</span>
+              <button class="btn sm" type="button" id="btnMapZoomIn" title="Zoom In (+)">+</button>
+              <button class="btn sm" type="button" id="btnMapReset" title="Reset to broad full-route view">Fit Map</button>
+              <button class="btn sm on" type="button" id="btnMapFollow" title="Follow active train when zoomed in">Follow</button>
+            </div>
+          </div>
+          <div class="map-viewport" id="routeMapViewport">
+            <svg class="map-svg" id="routeMapSvg" viewBox="0 0 1000 360" preserveAspectRatio="xMidYMid meet" aria-label="Live Railway Route Diagram">
+              <defs>
+                <pattern id="mapGrid" width="50" height="50" patternUnits="userSpaceOnUse">
+                  <path d="M 50 0 L 0 0 0 50" fill="none" stroke="rgba(255,255,255,0.035)" stroke-width="1" />
+                </pattern>
+              </defs>
+              <rect x="-500" y="-500" width="2000" height="1400" fill="url(#mapGrid)" />
+              <g id="mapLandmarks"></g>
+              <g id="mapTrackLayer"></g>
+              <g id="mapStationsLayer"></g>
+              <g id="mapTrainMarker" style="display:none">
+                <circle class="map-train-pulse" cx="0" cy="0" r="11" fill="rgba(104, 197, 168, 0.35)" />
+                <circle cx="0" cy="0" r="6.5" fill="#68c5a8" stroke="#f1f8f6" stroke-width="2" />
+                <rect x="-36" y="-27" width="72" height="16" rx="4" fill="rgba(7,12,18,0.9)" stroke="#68c5a8" stroke-width="1" />
+                <text id="mapTrainTag" x="0" y="-16" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e6fff8" font-family="ui-monospace, monospace">0 km/h</text>
+              </g>
+            </svg>
+            <!-- Corner HUD Legend: Live Track Ahead Grade & Curvature -->
+            <div class="map-ahead-legend" id="mapAheadLegend">
+              <div class="map-hud-pill" id="mapGradeHud">
+                <svg id="mapGradeIcon" width="26" height="18" viewBox="0 0 26 18" aria-hidden="true"></svg>
+                <div>
+                  <span class="map-hud-sub">Grade Ahead</span>
+                  <span id="mapGradeText">Level 0.0‰</span>
+                </div>
+              </div>
+              <div class="map-hud-pill" id="mapCurveHud">
+                <svg id="mapCurveIcon" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"></svg>
+                <div>
+                  <span class="map-hud-sub">Track Ahead</span>
+                  <span id="mapCurveText">Straight</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="map-foot">
+            <span id="mapProgressMeta">0.0 / 0.0 km</span>
+            <span>Mouse wheel over map to zoom · Drag to pan · Click station to sync location</span>
+          </div>
+        </div>
 
         <!-- Per-Route Passenger Occupancy Indicator -->
         <div class="pax-card" id="passengerCard">
@@ -3053,6 +3279,8 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         }
       }
 
+      updateRouteMap(st.map || null);
+
       const tr = st.translation || {};
       const trMode = tr.mode || "off";
       const trEngine = tr.engine || "auto";
@@ -3180,6 +3408,174 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     let API_BASE = "";
     let EVENT_SOURCE = null;
     let LAST_TRANS_SPOKEN = "";
+
+    let MAP_ZOOM = 1.0;
+    let MAP_PAN_X = 0.0;
+    let MAP_PAN_Y = 0.0;
+    let MAP_FOLLOW = true;
+    let LAST_MAP_DATA = null;
+    let LAST_MAP_DIAG_KEY = "";
+    const MAP_W = 1000.0;
+    const MAP_H = 360.0;
+
+    function clampMapView() {
+      MAP_ZOOM = Math.max(1.0, Math.min(6.0, MAP_ZOOM));
+      const vw = MAP_W / MAP_ZOOM;
+      const vh = MAP_H / MAP_ZOOM;
+      if (MAP_ZOOM <= 1.01) {
+        MAP_ZOOM = 1.0;
+        MAP_PAN_X = 0.0;
+        MAP_PAN_Y = 0.0;
+      } else {
+        MAP_PAN_X = Math.max(-40, Math.min(MAP_W - vw + 40, MAP_PAN_X));
+        MAP_PAN_Y = Math.max(-30, Math.min(MAP_H - vh + 30, MAP_PAN_Y));
+      }
+      const svg = $("routeMapSvg");
+      if (svg) svg.setAttribute("viewBox", `${MAP_PAN_X.toFixed(1)} ${MAP_PAN_Y.toFixed(1)} ${(MAP_W / MAP_ZOOM).toFixed(1)} ${(MAP_H / MAP_ZOOM).toFixed(1)}`);
+      if ($("mapZoomLabel")) $("mapZoomLabel").textContent = `${MAP_ZOOM.toFixed(1)}x`;
+      refreshMapLabelDetail();
+    }
+
+    function zoomMapAt(nextZoom, normX = 0.5, normY = 0.5) {
+      const clamped = Math.max(1.0, Math.min(6.0, nextZoom));
+      const oldW = MAP_W / MAP_ZOOM;
+      const oldH = MAP_H / MAP_ZOOM;
+      const newW = MAP_W / clamped;
+      const newH = MAP_H / clamped;
+      const anchorX = MAP_PAN_X + normX * oldW;
+      const anchorY = MAP_PAN_Y + normY * oldH;
+      MAP_ZOOM = clamped;
+      MAP_PAN_X = anchorX - normX * newW;
+      MAP_PAN_Y = anchorY - normY * newH;
+      clampMapView();
+    }
+
+    function refreshMapLabelDetail() {
+      const layer = $("mapStationsLayer");
+      if (!layer) return;
+      const showMinor = MAP_ZOOM >= 1.45;
+      const inv = 1.0 / Math.pow(MAP_ZOOM, 0.55);
+      layer.querySelectorAll(".map-st-label").forEach((el) => {
+        const isMinor = el.dataset.minor === "1";
+        const isActive = el.dataset.active === "1";
+        el.style.display = (!isMinor || showMinor || isActive) ? "block" : "none";
+        el.style.fontSize = `${(isActive ? 10.5 : (el.dataset.major === "1" ? 9.5 : 8.2)) * inv}px`;
+      });
+      layer.querySelectorAll(".map-st-km").forEach((el) => {
+        const isActive = el.dataset.active === "1";
+        el.style.display = (MAP_ZOOM >= 1.75 || isActive) ? "block" : "none";
+        el.style.fontSize = `${7.2 * inv}px`;
+      });
+      layer.querySelectorAll(".map-st-dot").forEach((el) => {
+        const baseR = el.dataset.active === "1" ? 6.2 : (el.dataset.major === "1" ? 5.0 : 3.4);
+        el.setAttribute("r", (baseR * inv).toFixed(2));
+      });
+      const marker = $("mapTrainMarker");
+      if (marker && LAST_MAP_DATA) {
+        marker.setAttribute("transform", `translate(${LAST_MAP_DATA.x}, ${LAST_MAP_DATA.y}) scale(${inv.toFixed(3)})`);
+      }
+    }
+
+    function updateRouteMap(mapData) {
+      const card = $("routeMapCard");
+      if (!card) return;
+      if (!mapData || !mapData.diagram) {
+        card.style.display = "none";
+        LAST_MAP_DATA = null;
+        return;
+      }
+      card.style.display = "grid";
+      LAST_MAP_DATA = mapData;
+      const diag = mapData.diagram;
+      const stations = diag.stations || [];
+      const curIdx = Number(mapData.current_station_index || 0);
+      const diagKey = `${diag.id}:${stations.length}:${curIdx}:${mapData.next_station || ""}`;
+
+      $("mapLineBadge").textContent = `${diag.line_code || "JR"} · ${diag.line_name}`;
+      const spd = Number(mapData.speed_kmh || 0);
+      const distNext = Number(mapData.distance_to_next_km || 0);
+      $("mapStatusText").textContent = `${mapData.current_station || "Start"} → Next: ${mapData.next_station || "—"} (${distNext.toFixed(1)} km)`;
+      $("mapProgressMeta").textContent = `${Number(mapData.progress_km || 0).toFixed(1)} / ${Number(diag.total_km || 0).toFixed(1)} km (${Number(mapData.progress_pct || 0).toFixed(0)}%) · ${spd} km/h (${mapData.position_source || "standby"})`;
+
+      if (diagKey !== LAST_MAP_DIAG_KEY) {
+        LAST_MAP_DIAG_KEY = diagKey;
+        const lmLayer = $("mapLandmarks");
+        lmLayer.innerHTML = (diag.landmarks || [])
+          .map((lm) => `<text x="${lm.x}" y="${lm.y}" text-anchor="middle" font-size="10" font-style="italic" fill="rgba(148,175,180,0.34)" font-family="sans-serif">${lm.label}</text>`)
+          .join("");
+
+        const pts = stations.map((s) => `${s.x},${s.y}`);
+        if (diag.is_loop && stations.length > 1) pts.push(`${stations[0].x},${stations[0].y}`);
+        const ptsAttr = pts.join(" ");
+        $("mapTrackLayer").innerHTML =
+          `<polyline points="${ptsAttr}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />` +
+          `<polyline points="${ptsAttr}" fill="none" stroke="${diag.color || "#64d2b4"}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />`;
+
+        const esc = (s) => String(s || "").replace(/[&<>]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+        $("mapStationsLayer").innerHTML = stations.map((st, idx) => {
+          const isCur = idx === curIdx;
+          const isNext = st.name === mapData.next_station;
+          const isActive = isCur || isNext;
+          const isMajor = Boolean(st.major) || idx === 0 || idx === stations.length - 1;
+          const dy = diag.is_loop
+            ? (st.y < 182 ? -11 : 17)
+            : (idx % 2 === 0 ? -12 : 17);
+          const kmDy = dy < 0 ? dy - 10 : dy + 10;
+          const fill = isCur ? "#68c5a8" : (isNext ? "#e6ac56" : (isMajor ? "#e2e8f0" : "#94a3b8"));
+          const labelFill = isCur ? "#9cf5d8" : (isNext ? "#ffd694" : (isMajor ? "#e5efed" : "#9cb0ad"));
+          return `<g class="map-station" data-st-idx="${idx}"><title>${esc(st.name)} (${Number(st.km).toFixed(1)} km)${st.note ? " — " + esc(st.note) : ""}</title>` +
+            `<circle class="map-st-dot" data-major="${isMajor ? 1 : 0}" data-active="${isActive ? 1 : 0}" cx="${st.x}" cy="${st.y}" r="${isActive ? 6.2 : (isMajor ? 5 : 3.4)}" fill="${fill}" stroke="#0b1015" stroke-width="1.5" />` +
+            `<text class="map-st-label" data-minor="${isMajor ? 0 : 1}" data-major="${isMajor ? 1 : 0}" data-active="${isActive ? 1 : 0}" x="${st.x}" y="${st.y + dy}" text-anchor="middle" fill="${labelFill}" font-weight="${isActive || isMajor ? 700 : 500}" font-family="sans-serif">${esc(st.name)}</text>` +
+            `<text class="map-st-km" data-active="${isActive ? 1 : 0}" x="${st.x}" y="${st.y + kmDy}" text-anchor="middle" fill="rgba(162,185,182,0.75)" font-family="ui-monospace, monospace">${Number(st.km).toFixed(1)} km</text>` +
+            `</g>`;
+        }).join("");
+      }
+
+      const marker = $("mapTrainMarker");
+      marker.style.display = "block";
+      $("mapTrainTag").textContent = spd > 0 ? `${spd} km/h` : (mapData.current_station || "Stop");
+
+      if (MAP_FOLLOW && MAP_ZOOM > 1.05) {
+        const vw = MAP_W / MAP_ZOOM;
+        const vh = MAP_H / MAP_ZOOM;
+        MAP_PAN_X = Number(mapData.x) - vw * 0.5;
+        MAP_PAN_Y = Number(mapData.y) - vh * 0.5;
+      }
+
+      const ahead = mapData.track_ahead || {};
+      const gHud = $("mapGradeHud");
+      const gIcon = $("mapGradeIcon");
+      const gTxt = $("mapGradeText");
+      if (gHud && gIcon && gTxt) {
+        const kind = ahead.slope_kind || "level";
+        gHud.className = kind === "uphill" ? "map-hud-pill uphill" : (kind === "downhill" ? "map-hud-pill downhill" : "map-hud-pill");
+        gTxt.textContent = ahead.slope_label || "Level 0.0‰";
+        if (kind === "uphill") {
+          gIcon.innerHTML = `<polygon points="3,15 23,15 23,5" fill="rgba(230,172,86,0.22)" /><line x1="3" y1="15" x2="23" y2="5" stroke="#e6ac56" stroke-width="2.2" stroke-linecap="round" /><polyline points="17,4 23,5 21,11" fill="none" stroke="#e6ac56" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />`;
+        } else if (kind === "downhill") {
+          gIcon.innerHTML = `<polygon points="3,5 3,15 23,15" fill="rgba(102,179,230,0.22)" /><line x1="3" y1="5" x2="23" y2="15" stroke="#66b3e6" stroke-width="2.2" stroke-linecap="round" /><polyline points="17,15 23,15 21,9" fill="none" stroke="#66b3e6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />`;
+        } else {
+          gIcon.innerHTML = `<line x1="2" y1="11" x2="24" y2="11" stroke="#9fb2ae" stroke-width="2.2" stroke-linecap="round" /><line x1="6" y1="14" x2="20" y2="14" stroke="rgba(159,178,174,0.4)" stroke-width="1.2" />`;
+        }
+      }
+      const cHud = $("mapCurveHud");
+      const cIcon = $("mapCurveIcon");
+      const cTxt = $("mapCurveText");
+      if (cHud && cIcon && cTxt) {
+        const dir = ahead.curve_dir || "straight";
+        cHud.className = dir !== "straight" ? "map-hud-pill curve" : "map-hud-pill";
+        cTxt.textContent = ahead.curve_label || "Straight Ahead";
+        if (dir === "left") {
+          cIcon.innerHTML = `<path d="M 14 16 Q 14 8 5 4" fill="none" stroke="#68c5a8" stroke-width="2" stroke-linecap="round" /><path d="M 18 16 Q 18 6 8 2" fill="none" stroke="rgba(104,197,168,0.45)" stroke-width="1.4" stroke-linecap="round" /><polyline points="5,9 4,3.5 10,3" fill="none" stroke="#68c5a8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />`;
+        } else if (dir === "right") {
+          cIcon.innerHTML = `<path d="M 8 16 Q 8 8 17 4" fill="none" stroke="#68c5a8" stroke-width="2" stroke-linecap="round" /><path d="M 4 16 Q 4 6 14 2" fill="none" stroke="rgba(104,197,168,0.45)" stroke-width="1.4" stroke-linecap="round" /><polyline points="12,3 18,3.5 17,9" fill="none" stroke="#68c5a8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />`;
+        } else {
+          cIcon.innerHTML = `<line x1="8" y1="16" x2="8" y2="3" stroke="#9fb2ae" stroke-width="2" stroke-linecap="round" /><line x1="14" y1="16" x2="14" y2="3" stroke="#9fb2ae" stroke-width="2" stroke-linecap="round" /><polyline points="5,6 11,1.5 17,6" fill="none" stroke="#9fb2ae" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />`;
+        }
+      }
+
+      clampMapView();
+    }
 
     function apiUrl(path) {
       return API_BASE ? `${API_BASE}${path}` : path;
@@ -3497,6 +3893,97 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       $("btnPaxPlus").addEventListener("click", async () => {
         const res = await api("/api/route", { route_id: $("routeSelect").value, delta: 25 });
         if (res.state) updateUI(res.state);
+      });
+
+      const mapVp = $("routeMapViewport");
+      if (mapVp) {
+        mapVp.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          const rect = mapVp.getBoundingClientRect();
+          const fx = rect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0.5;
+          const fy = rect.height > 0 ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : 0.5;
+          const factor = e.deltaY < 0 ? 1.22 : (1 / 1.22);
+          zoomMapAt(MAP_ZOOM * factor, fx, fy);
+        }, { passive: false });
+
+        let dragging = false;
+        let movedPx = 0;
+        let lastX = 0;
+        let lastY = 0;
+        mapVp.addEventListener("pointerdown", (e) => {
+          dragging = true;
+          movedPx = 0;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          mapVp.classList.add("dragging");
+          if (mapVp.setPointerCapture) mapVp.setPointerCapture(e.pointerId);
+        });
+        mapVp.addEventListener("pointermove", (e) => {
+          if (!dragging || MAP_ZOOM <= 1.0) return;
+          const rect = mapVp.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          movedPx += Math.hypot(dx, dy);
+          MAP_PAN_X -= dx * (MAP_W / MAP_ZOOM) / rect.width;
+          MAP_PAN_Y -= dy * (MAP_H / MAP_ZOOM) / rect.height;
+          if (movedPx > 6 && MAP_FOLLOW) {
+            MAP_FOLLOW = false;
+            $("btnMapFollow").classList.remove("on");
+          }
+          clampMapView();
+        });
+        const stopDrag = (e) => {
+          dragging = false;
+          mapVp.classList.remove("dragging");
+          if (mapVp.releasePointerCapture && e.pointerId !== undefined) {
+            try { mapVp.releasePointerCapture(e.pointerId); } catch (_err) {}
+          }
+        };
+        mapVp.addEventListener("pointerup", stopDrag);
+        mapVp.addEventListener("pointercancel", stopDrag);
+
+        $("mapStationsLayer").addEventListener("click", async (e) => {
+          if (movedPx > 6) return;
+          const g = e.target.closest ? e.target.closest(".map-station") : null;
+          if (!g) return;
+          const idx = Number(g.dataset.stIdx);
+          if (!Number.isFinite(idx)) return;
+          const res = await api("/api/route", { route_id: $("routeSelect").value, station_index: idx });
+          if (res.state) updateUI(res.state);
+        });
+      }
+      $("btnMapZoomIn").addEventListener("click", () => {
+        if (MAP_FOLLOW && LAST_MAP_DATA) {
+          MAP_ZOOM = Math.min(6.0, MAP_ZOOM * 1.35);
+          const vw = MAP_W / MAP_ZOOM;
+          const vh = MAP_H / MAP_ZOOM;
+          MAP_PAN_X = Number(LAST_MAP_DATA.x) - vw * 0.5;
+          MAP_PAN_Y = Number(LAST_MAP_DATA.y) - vh * 0.5;
+          clampMapView();
+        } else {
+          zoomMapAt(MAP_ZOOM * 1.35, 0.5, 0.5);
+        }
+      });
+      $("btnMapZoomOut").addEventListener("click", () => zoomMapAt(MAP_ZOOM / 1.35, 0.5, 0.5));
+      $("btnMapReset").addEventListener("click", () => {
+        MAP_ZOOM = 1.0;
+        MAP_PAN_X = 0.0;
+        MAP_PAN_Y = 0.0;
+        clampMapView();
+      });
+      $("btnMapFollow").addEventListener("click", () => {
+        MAP_FOLLOW = !MAP_FOLLOW;
+        $("btnMapFollow").classList.toggle("on", MAP_FOLLOW);
+        if (MAP_FOLLOW && LAST_MAP_DATA && MAP_ZOOM > 1.05) {
+          const vw = MAP_W / MAP_ZOOM;
+          const vh = MAP_H / MAP_ZOOM;
+          MAP_PAN_X = Number(LAST_MAP_DATA.x) - vw * 0.5;
+          MAP_PAN_Y = Number(LAST_MAP_DATA.y) - vh * 0.5;
+          clampMapView();
+        }
       });
 
       $("btnStart").addEventListener("click", async () => {

@@ -639,6 +639,35 @@ class GuiServerTests(unittest.TestCase):
                     for dup_id in ("gaugeArcVal", "doorLampTile", "trainSubPanel", "trainMeters"):
                         self.assertNotIn(dup_id, page_html)
 
+                    # Live Route Map controls, wheel zoom, and track-ahead grade/curvature HUD
+                    for map_tok in (
+                        "routeMapCard",
+                        "routeMapViewport",
+                        "routeMapSvg",
+                        "btnMapZoomIn",
+                        "btnMapZoomOut",
+                        "btnMapReset",
+                        "btnMapFollow",
+                        "mapAheadLegend",
+                        "mapGradeHud",
+                        "mapCurveHud",
+                        "addEventListener(\"wheel\"",
+                    ):
+                        self.assertIn(map_tok, page_html)
+
+                    # Jumping to station index updates map progress_km & station name
+                    status, m_bytes = self._request(
+                        port,
+                        "POST",
+                        "/api/route",
+                        body=json.dumps({"route_id": "final-yamanote", "station_index": 2}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                    )
+                    self.assertEqual(status, 200)
+                    m_state = json.loads(m_bytes.decode("utf-8"))["state"]
+                    self.assertEqual(m_state["map"]["current_station"], "Akihabara")
+                    self.assertGreater(m_state["map"]["progress_km"], 0.0)
+
                     with mock.patch.object(
                         gui_server,
                         "capture_emulator_window",
