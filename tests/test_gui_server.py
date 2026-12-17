@@ -639,11 +639,16 @@ class GuiServerTests(unittest.TestCase):
                     for dup_id in ("gaugeArcVal", "doorLampTile", "trainSubPanel", "trainMeters"):
                         self.assertNotIn(dup_id, page_html)
 
-                    # Live Route Map controls, wheel zoom, and track-ahead grade/curvature HUD
+                    # Live Route Map controls, wheel zoom, terrain, cab stop/speed/signal HUD
                     for map_tok in (
                         "routeMapCard",
                         "routeMapViewport",
                         "routeMapSvg",
+                        "mapLandLayer",
+                        "mapStopPointBanner",
+                        "mapSpeedAlert",
+                        "mapSignalHud",
+                        "mapSignalIcon",
                         "btnMapZoomIn",
                         "btnMapZoomOut",
                         "btnMapReset",
@@ -667,6 +672,29 @@ class GuiServerTests(unittest.TestCase):
                     m_state = json.loads(m_bytes.decode("utf-8"))["state"]
                     self.assertEqual(m_state["map"]["current_station"], "Akihabara")
                     self.assertGreater(m_state["map"]["progress_km"], 0.0)
+                    map_state = m_state.get("map") or {}
+                    self.assertIsInstance(map_state.get("diagram", {}).get("terrain"), dict)
+                    self.assertTrue(map_state["diagram"]["terrain"].get("land_polys"))
+                    self.assertIsInstance(map_state.get("stop_point"), dict)
+                    self.assertIsInstance(map_state.get("speed_limit_ahead"), dict)
+                    self.assertIsInstance(map_state.get("signal_ahead"), dict)
+
+                    # Feeding overspeed + ATC/limit_approach LEDs updates map alerts & signal HUD
+                    controller._handle_bridge_event(
+                        {
+                            "type": "leds",
+                            "leds": {
+                                "speedometer": 85,
+                                "atc_limit": 65,
+                                "speed_gauge": 85,
+                                "limit_approach": 1,
+                                "door_lamp": False,
+                            },
+                        }
+                    )
+                    live_map = controller.snapshot()["map"]
+                    self.assertEqual(live_map["speed_limit_ahead"]["alert_level"], "overspeed")
+                    self.assertEqual(live_map["signal_ahead"]["limit_kmh"], 65)
 
                     with mock.patch.object(
                         gui_server,

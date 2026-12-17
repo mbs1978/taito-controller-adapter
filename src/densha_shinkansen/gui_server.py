@@ -472,11 +472,26 @@ class BridgeController:
         *,
         speed_kmh: int = 0,
         source: str = "standby",
+        atc_limit: int | None = None,
+        limit_approach: int | None = None,
+        door_lamp: bool | None = None,
     ) -> dict[str, object] | None:
         diag = get_route_diagram(route_id)
         if diag is None:
             return None
-        summary = summarize_map_progress(diag, progress_km)
+        leds = self._state.get("leds") if hasattr(self, "_state") else None
+        leds_d = leds if isinstance(leds, dict) else {}
+        eff_atc = int(leds_d.get("atc_limit") or 0) if atc_limit is None else atc_limit
+        eff_appr = int(leds_d.get("limit_approach") or 0) if limit_approach is None else limit_approach
+        eff_door = bool(leds_d.get("door_lamp", True)) if door_lamp is None else door_lamp
+        summary = summarize_map_progress(
+            diag,
+            progress_km,
+            speed_kmh=speed_kmh,
+            atc_limit=eff_atc,
+            limit_approach=eff_appr,
+            door_lamp=eff_door,
+        )
         summary["route_id"] = route_id
         summary["speed_kmh"] = speed_kmh
         summary["position_source"] = source
@@ -588,6 +603,9 @@ class BridgeController:
                             self._map_progress_km,
                             speed_kmh=spd,
                             source="telemetry",
+                            atc_limit=int(leds.get("atc_limit") or 0),
+                            limit_approach=int(leds.get("limit_approach") or 0),
+                            door_lamp=door_closed,
                         )
                     self._last_door_closed = door_closed
             elif kind == "game":
@@ -2384,7 +2402,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
     .map-viewport {
       position: relative;
-      height: 245px;
+      height: 274px;
       border-radius: 12px;
       background: radial-gradient(circle at 50% 45%, rgba(22, 34, 46, 0.92), rgba(7, 11, 16, 0.98));
       border: 1px solid rgba(255, 255, 255, 0.09);
@@ -2425,6 +2443,19 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       justify-content: space-between;
       align-items: flex-end;
       gap: 8px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .map-top-legend {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      flex-wrap: wrap;
       pointer-events: none;
     }
     .map-hud-pill {
@@ -2433,11 +2464,11 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       gap: 7px;
       padding: 5px 9px;
       border-radius: 9px;
-      background: rgba(7, 11, 16, 0.84);
+      background: rgba(7, 11, 16, 0.86);
       border: 1px solid rgba(255, 255, 255, 0.14);
       backdrop-filter: blur(6px);
       font-family: ui-monospace, monospace;
-      font-size: 0.73rem;
+      font-size: 0.72rem;
       font-weight: 700;
       color: #dce8e6;
       letter-spacing: 0.03em;
@@ -2445,6 +2476,13 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     .map-hud-pill.uphill   { border-color: rgba(230, 172, 86, 0.65); color: #ffe2ad; }
     .map-hud-pill.downhill { border-color: rgba(102, 179, 230, 0.65); color: #c7ebff; }
     .map-hud-pill.curve    { border-color: rgba(104, 197, 168, 0.55); color: #ccf7ea; }
+    .map-hud-pill.approach { border-color: rgba(230, 172, 86, 0.72); color: #ffe2ad; }
+    .map-hud-pill.overspeed {
+      border-color: rgba(227, 110, 101, 0.9);
+      background: rgba(65, 16, 14, 0.9);
+      color: #ffd5d2;
+      animation: lampPulse 0.75s ease-in-out infinite;
+    }
     .map-hud-sub {
       font-size: 0.62rem;
       font-weight: 600;
@@ -2683,6 +2721,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
                 </pattern>
               </defs>
               <rect x="-500" y="-500" width="2000" height="1400" fill="url(#mapGrid)" />
+              <g id="mapLandLayer"></g>
               <g id="mapLandmarks"></g>
               <g id="mapTrackLayer"></g>
               <g id="mapStationsLayer"></g>
@@ -2693,20 +2732,52 @@ _INDEX_HTML = r"""<!DOCTYPE html>
                 <text id="mapTrainTag" x="0" y="-16" text-anchor="middle" font-size="8.5" font-weight="700" fill="#e6fff8" font-family="ui-monospace, monospace">0 km/h</text>
               </g>
             </svg>
-            <!-- Corner HUD Legend: Live Track Ahead Grade & Curvature -->
-            <div class="map-ahead-legend" id="mapAheadLegend">
-              <div class="map-hud-pill" id="mapGradeHud">
-                <svg id="mapGradeIcon" width="26" height="18" viewBox="0 0 26 18" aria-hidden="true"></svg>
+            <!-- Top Corner HUD: Constant Station Stop Point Distance & Speed Limit Alert -->
+            <div class="map-top-legend" id="mapTopLegend">
+              <div class="map-hud-pill" id="mapStopPointBanner">
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  <rect x="2" y="2" width="16" height="16" rx="3" fill="rgba(227,110,101,0.22)" stroke="#e36e65" stroke-width="1.4" />
+                  <text x="10" y="13.5" text-anchor="middle" font-size="10" font-weight="700" fill="#ffd5d2" font-family="sans-serif">停</text>
+                </svg>
                 <div>
-                  <span class="map-hud-sub">Grade Ahead</span>
-                  <span id="mapGradeText">Level 0.0‰</span>
+                  <span class="map-hud-sub">Stop Point Distance</span>
+                  <span id="mapStopPointText">— · 0.00 km</span>
                 </div>
               </div>
-              <div class="map-hud-pill" id="mapCurveHud">
-                <svg id="mapCurveIcon" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"></svg>
+              <div class="map-hud-pill" id="mapSpeedAlert">
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" fill="#10151c" stroke="#e36e65" stroke-width="2" />
+                  <text id="mapLimitBadgeNum" x="10" y="12.8" text-anchor="middle" font-size="6.8" font-weight="800" fill="#f1f5f9" font-family="ui-monospace, monospace">LIM</text>
+                </svg>
                 <div>
-                  <span class="map-hud-sub">Track Ahead</span>
-                  <span id="mapCurveText">Straight</span>
+                  <span class="map-hud-sub">Speed Limit Ahead</span>
+                  <span id="mapSpeedAlertText">Max Line Speed</span>
+                </div>
+              </div>
+            </div>
+            <!-- Bottom Corner HUD Legend: Grade, Curvature & Approaching Signal Aspect -->
+            <div class="map-ahead-legend" id="mapAheadLegend">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <div class="map-hud-pill" id="mapGradeHud">
+                  <svg id="mapGradeIcon" width="26" height="18" viewBox="0 0 26 18" aria-hidden="true"></svg>
+                  <div>
+                    <span class="map-hud-sub">Grade Ahead</span>
+                    <span id="mapGradeText">Level 0.0‰</span>
+                  </div>
+                </div>
+                <div class="map-hud-pill" id="mapCurveHud">
+                  <svg id="mapCurveIcon" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"></svg>
+                  <div>
+                    <span class="map-hud-sub">Track Ahead</span>
+                    <span id="mapCurveText">Straight</span>
+                  </div>
+                </div>
+              </div>
+              <div class="map-hud-pill" id="mapSignalHud">
+                <svg id="mapSignalIcon" width="20" height="32" viewBox="0 0 20 32" aria-hidden="true"></svg>
+                <div>
+                  <span class="map-hud-sub" id="mapSignalName">Signal Ahead</span>
+                  <span id="mapSignalStatus">Green (Proceed) · Clear</span>
                 </div>
               </div>
             </div>
@@ -3499,6 +3570,29 @@ _INDEX_HTML = r"""<!DOCTYPE html>
 
       if (diagKey !== LAST_MAP_DIAG_KEY) {
         LAST_MAP_DIAG_KEY = diagKey;
+        const landLayer = $("mapLandLayer");
+        if (landLayer) {
+          const terr = diag.terrain || {};
+          const parts = [];
+          if (terr.sea) {
+            parts.push(`<rect x="-500" y="-500" width="2000" height="1400" fill="#091b28" />`);
+          } else {
+            parts.push(`<rect x="-500" y="-500" width="2000" height="1400" fill="#13221c" />`);
+          }
+          for (const poly of (terr.land_polys || [])) {
+            parts.push(`<polygon points="${poly}" fill="#1d3228" stroke="#386454" stroke-width="2.2" stroke-linejoin="round" />`);
+          }
+          for (const ridge of (terr.ridge_polys || [])) {
+            parts.push(`<polygon points="${ridge}" fill="rgba(42, 68, 54, 0.55)" stroke="rgba(96, 138, 112, 0.25)" stroke-width="1" />`);
+          }
+          for (const riv of (terr.rivers || [])) {
+            parts.push(`<polyline points="${riv}" fill="none" stroke="rgba(26, 84, 122, 0.72)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`);
+          }
+          for (const br of (terr.bridges || [])) {
+            parts.push(`<polyline points="${br}" fill="none" stroke="rgba(168, 190, 204, 0.55)" stroke-width="7" stroke-dasharray="4 3" />`);
+          }
+          landLayer.innerHTML = parts.join("");
+        }
         const lmLayer = $("mapLandmarks");
         lmLayer.innerHTML = (diag.landmarks || [])
           .map((lm) => `<text x="${lm.x}" y="${lm.y}" text-anchor="middle" font-size="10" font-style="italic" fill="rgba(148,175,180,0.34)" font-family="sans-serif">${lm.label}</text>`)
@@ -3543,6 +3637,52 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       }
 
       const ahead = mapData.track_ahead || {};
+      const stopPt = mapData.stop_point || {};
+      if ($("mapStopPointText")) {
+        const stopName = mapData.next_station || mapData.current_station || "Station";
+        $("mapStopPointText").textContent = `${stopName} · ${stopPt.distance_label || "0.00 km"}`;
+        const sb = $("mapStopPointBanner");
+        const z = stopPt.zone || "cruising";
+        sb.className = (z === "stopping" || z === "stopped") ? "map-hud-pill approach" : "map-hud-pill";
+      }
+
+      const spdAl = mapData.speed_limit_ahead || {};
+      if ($("mapSpeedAlertText")) {
+        $("mapSpeedAlertText").textContent = spdAl.label || "Max Line Speed";
+        $("mapLimitBadgeNum").textContent = spdAl.limit_kmh ? String(spdAl.limit_kmh) : "LIM";
+        const sa = $("mapSpeedAlert");
+        const alLvl = spdAl.alert_level || "normal";
+        sa.className = alLvl === "overspeed" ? "map-hud-pill overspeed" : (alLvl === "approach" ? "map-hud-pill approach" : "map-hud-pill");
+      }
+
+      const sig = mapData.signal_ahead || {};
+      if ($("mapSignalHud") && $("mapSignalIcon")) {
+        const aspect = sig.aspect || "proceed";
+        $("mapSignalName").textContent = sig.name || "Signal Ahead";
+        $("mapSignalStatus").textContent = sig.status || "Green (Proceed)";
+        const sHud = $("mapSignalHud");
+        sHud.className = aspect === "stop"
+          ? "map-hud-pill overspeed"
+          : ((aspect === "caution" || aspect === "restricted" || aspect === "reduced") ? "map-hud-pill approach" : "map-hud-pill curve");
+        if (sig.kind === "atc") {
+          const ringCol = aspect === "stop" ? "#e36e65" : (aspect === "proceed" ? "#68c5a8" : "#e6ac56");
+          $("mapSignalIcon").innerHTML =
+            `<circle cx="10" cy="16" r="9" fill="#0c1218" stroke="${ringCol}" stroke-width="2.2" />` +
+            `<text x="10" y="18.5" text-anchor="middle" font-size="6.4" font-weight="800" fill="${ringCol}" font-family="ui-monospace, monospace">${sig.limit_kmh || "ATC"}</text>`;
+        } else {
+          const gOn = aspect === "proceed" || aspect === "reduced";
+          const y1On = aspect === "reduced" || aspect === "caution" || aspect === "restricted";
+          const y2On = aspect === "restricted";
+          const rOn = aspect === "stop";
+          $("mapSignalIcon").innerHTML =
+            `<rect x="3" y="1" width="14" height="30" rx="5" fill="#10151c" stroke="#526074" stroke-width="1.2" />` +
+            `<circle cx="10" cy="6.5" r="2.6" fill="${y1On ? "#f5be49" : "#222a33"}" />` +
+            `<circle cx="10" cy="13" r="2.6" fill="${rOn ? "#ef5350" : "#222a33"}" />` +
+            `<circle cx="10" cy="19.5" r="2.6" fill="${gOn ? "#5ce0a8" : "#222a33"}" />` +
+            `<circle cx="10" cy="26" r="2.6" fill="${y2On ? "#f5be49" : "#222a33"}" />`;
+        }
+      }
+
       const gHud = $("mapGradeHud");
       const gIcon = $("mapGradeIcon");
       const gTxt = $("mapGradeText");

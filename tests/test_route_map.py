@@ -70,6 +70,57 @@ class RouteMapDiagramTests(unittest.TestCase):
         self.assertEqual(ahead_desc["slope_kind"], "downhill")
         self.assertLess(float(ahead_desc["grade_permille"]), -1.0)
 
+    def test_terrain_stop_point_speed_alert_and_signal_ahead(self) -> None:
+        sanyou = get_route_diagram("sanyou-nozomi-500")
+        seto = get_route_diagram("pro2-seto-ohashi")
+        yamanote = get_route_diagram("final-yamanote")
+        assert sanyou is not None and seto is not None and yamanote is not None
+
+        for diag in (sanyou, seto, yamanote):
+            payload = diag.to_dict()
+            terrain = payload.get("terrain")
+            self.assertIsInstance(terrain, dict)
+            assert isinstance(terrain, dict)
+            self.assertTrue(terrain.get("land_polys"))
+
+        self.assertTrue(seto.to_dict()["terrain"].get("sea"))
+        self.assertTrue(sanyou.to_dict()["terrain"].get("sea"))
+        self.assertTrue(yamanote.to_dict()["terrain"].get("sea"))
+
+        shink_hud = summarize_map_progress(
+            sanyou,
+            140.0,
+            speed_kmh=245,
+            atc_limit=210,
+            limit_approach=1,
+            door_lamp=False,
+        )
+        stop_pt = shink_hud["stop_point"]
+        speed_alert = shink_hud["speed_limit_ahead"]
+        sig = shink_hud["signal_ahead"]
+        self.assertTrue(stop_pt.get("distance_label"))
+        self.assertIn("zone", stop_pt)
+        self.assertEqual(speed_alert.get("alert_level"), "overspeed")
+        self.assertEqual(speed_alert.get("limit_kmh"), 210)
+        self.assertIn("210", str(speed_alert.get("label")))
+        self.assertEqual(sig.get("kind"), "atc")
+        self.assertEqual(sig.get("name"), "ATC Cab Signal")
+        self.assertEqual(sig.get("limit_kmh"), 210)
+        self.assertTrue(sig.get("status"))
+
+        conv_hud = summarize_map_progress(
+            yamanote,
+            3.35,
+            speed_kmh=42,
+            atc_limit=65,
+            limit_approach=1,
+            door_lamp=False,
+        )
+        conv_sig = conv_hud["signal_ahead"]
+        self.assertEqual(conv_sig.get("kind"), "color_light")
+        self.assertIn(conv_sig.get("name"), ("Home Signal", "Block Signal", "Departure Signal"))
+        self.assertIn(conv_sig.get("aspect"), ("proceed", "reduced", "caution", "restricted", "stop"))
+
 
 if __name__ == "__main__":
     unittest.main()

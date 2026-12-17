@@ -32,6 +32,7 @@ class RouteDiagram:
     landmarks: tuple[tuple[float, float, str], ...] = ()
 
     def to_dict(self) -> dict[str, object]:
+        terrain = _TERRAIN_BY_DIAGRAM.get(self.id, _TERRAIN_DEFAULT)
         return {
             "id": self.id,
             "line_name": self.line_name,
@@ -39,6 +40,7 @@ class RouteDiagram:
             "color": self.color,
             "total_km": self.total_km,
             "is_loop": self.is_loop,
+            "terrain": terrain,
             "landmarks": [{"x": lx, "y": ly, "label": lbl} for lx, ly, lbl in self.landmarks],
             "stations": [
                 {
@@ -879,6 +881,191 @@ def get_route_diagram(route_id: str) -> RouteDiagram | None:
     return _DIAGRAMS["yamanote_loop"]
 
 
+_TERRAIN_DEFAULT: dict[str, object] = {
+    "sea": False,
+    "land_polys": [
+        "0,0 1000,0 1000,360 0,360",
+    ],
+    "ridge_polys": [
+        "120,42 290,22 470,48 680,18 880,45 1000,0 0,0",
+    ],
+    "rivers": [
+        "0,295 240,282 500,304 760,280 1000,296",
+    ],
+    "bridges": [],
+}
+
+_TERRAIN_KANTO_BAY: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Main Kanto / Tokyo mainland wrapping north, west, and south-west leaving Tokyo Bay open lower-right
+        "0,0 1000,0 1000,158 935,172 868,186 802,216 742,248 665,274 585,305 510,335 460,360 0,360",
+        # Boso Peninsula lower-right shoreline (Chiba side across Tokyo Bay)
+        "920,360 955,278 1000,235 1000,360",
+    ],
+    "ridge_polys": [
+        "0,0 210,0 175,92 105,148 0,185",
+    ],
+    "rivers": [
+        "280,0 385,84 490,156 595,212 690,262",
+        "0,265 220,256 410,278 585,305",
+    ],
+    "bridges": [],
+}
+
+_TERRAIN_KANSAI_BAY: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Honshu / Kyoto / Osaka / Kobe shoreline above Osaka Bay
+        "0,0 1000,0 1000,360 410,360 365,302 285,268 185,256 90,260 0,272",
+        # Awaji Island tip bottom-left
+        "0,318 85,304 128,332 95,360 0,360",
+    ],
+    "ridge_polys": [
+        "0,0 360,0 310,85 160,122 0,145",
+        "780,0 1000,0 1000,98 840,78",
+    ],
+    "rivers": [
+        "920,35 760,108 585,152 440,188 285,268",
+    ],
+    "bridges": [],
+}
+
+_TERRAIN_SANYOU: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Honshu mainland across northern & central corridor
+        "0,0 1000,0 1000,192 925,204 835,198 765,186 680,178 595,192 505,186 420,188 330,206 235,212 155,220 95,210 0,200",
+        # Kyushu island (lower-left behind Kanmon Strait)
+        "0,224 148,218 182,248 165,360 0,360",
+        # Shikoku island (lower-center/right across Seto Inland Sea)
+        "445,360 475,272 565,248 690,242 795,264 825,315 805,360",
+        # Awaji Island
+        "848,225 892,208 905,252 868,268",
+    ],
+    "ridge_polys": [
+        "180,0 820,0 785,68 615,82 425,65 230,90",
+    ],
+    "rivers": [],
+    "bridges": [
+        "142,214 186,198",
+        "692,142 668,244",
+    ],
+}
+
+_TERRAIN_SETO_OHASHI: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Honshu (Okayama -> Kojima) top shoreline
+        "0,0 1000,0 1000,98 760,115 535,148 430,176 285,165 130,160 0,180",
+        # Seto Inland Sea stepping-stone islands
+        "445,188 492,180 505,204 456,210",
+        "530,202 572,196 582,218 538,222",
+        # Shikoku (Sakaide -> Takamatsu) bottom shoreline
+        "460,360 515,245 615,212 750,218 935,232 1000,245 1000,360",
+    ],
+    "ridge_polys": [
+        "0,0 420,0 375,55 150,72 0,88",
+        "650,360 880,295 1000,310 1000,360",
+    ],
+    "rivers": [],
+    "bridges": [
+        "390,152 620,222",
+    ],
+}
+
+_TERRAIN_ENODEN: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Shonan hillside / Kamakura mainland above Sagami Bay coast
+        "0,0 1000,0 1000,212 910,228 790,246 635,250 485,245 360,224 215,196 0,165",
+        # Enoshima Island offshore
+        "315,288 375,280 398,308 355,326 308,308",
+    ],
+    "ridge_polys": [
+        "460,0 1000,0 1000,105 840,122 650,86",
+    ],
+    "rivers": [
+        "310,0 335,112 355,224",
+    ],
+    "bridges": [
+        "355,224 352,286",
+    ],
+}
+
+_TERRAIN_KYUSHU: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Kyushu mainland (east/center) with Yatsushiro Sea on west and Kagoshima Bay lower-right
+        "105,0 1000,0 1000,360 765,360 755,285 705,242 645,270 665,360 220,360 250,245 190,185 110,152 65,85",
+        # Amakusa islands off west coast
+        "28,175 115,165 135,235 45,248",
+    ],
+    "ridge_polys": [
+        "480,0 1000,0 1000,175 790,160 610,95",
+    ],
+    "rivers": [
+        "680,145 540,192 430,228",
+    ],
+    "bridges": [],
+}
+
+_TERRAIN_HOKKAIDO_BAY: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Oshima peninsula + Hakodate tombolo
+        "0,0 1000,0 1000,295 815,270 630,245 480,228 335,244 215,248 115,220 55,240 20,208 0,140",
+        # Mt. Hakodate headland connected by narrow sandbar
+        "45,260 130,248 150,308 82,326 35,296",
+    ],
+    "ridge_polys": [
+        "650,0 1000,0 1000,108 770,88",
+    ],
+    "rivers": [],
+    "bridges": [],
+}
+
+_TERRAIN_MOUNTAIN_COAST: dict[str, object] = {
+    "sea": True,
+    "land_polys": [
+        # Sea of Japan along left/northwest coast, mountainous Honshu across interior
+        "105,0 1000,0 1000,360 0,360 0,255 85,228 115,148 92,72",
+    ],
+    "ridge_polys": [
+        "320,0 780,0 735,98 560,124 410,96 290,55",
+        "440,360 560,262 720,275 840,360",
+    ],
+    "rivers": [
+        "840,115 620,175 390,210 110,195",
+    ],
+    "bridges": [],
+}
+
+_TERRAIN_BY_DIAGRAM: dict[str, dict[str, object]] = {
+    "sanyou_shinkansen": _TERRAIN_SANYOU,
+    "kyushu_shinkansen": _TERRAIN_KYUSHU,
+    "kagoshima_main": _TERRAIN_KYUSHU,
+    "akita_komachi": _TERRAIN_MOUNTAIN_COAST,
+    "hokuetsu_line": _TERRAIN_MOUNTAIN_COAST,
+    "yamanote_loop": _TERRAIN_KANTO_BAY,
+    "chuo_rapid": _TERRAIN_KANTO_BAY,
+    "chuo_sobu": _TERRAIN_KANTO_BAY,
+    "tokyu_toyoko": _TERRAIN_KANTO_BAY,
+    "tokyu_denentoshi": _TERRAIN_KANTO_BAY,
+    "tokyu_oimachi": _TERRAIN_KANTO_BAY,
+    "keihin_tokaido_nex": _TERRAIN_KANTO_BAY,
+    "keikyu_main": _TERRAIN_KANTO_BAY,
+    "keisei_asakusa_keikyu": _TERRAIN_KANTO_BAY,
+    "osaka_loop": _TERRAIN_KANSAI_BAY,
+    "tokaido_kyoto_kobe": _TERRAIN_KANSAI_BAY,
+    "osaka_midosuji": _TERRAIN_KANSAI_BAY,
+    "seto_ohashi": _TERRAIN_SETO_OHASHI,
+    "enoden": _TERRAIN_ENODEN,
+    "hakodate_tram": _TERRAIN_HOKKAIDO_BAY,
+    "chitose_muroran": _TERRAIN_HOKKAIDO_BAY,
+}
+
+
 _STATION_ELEVATIONS_M: dict[str, tuple[float, ...]] = {
     "sanyou_shinkansen": (6, 42, 18, 16, 22, 5, 14, 10, 28, 16, 215, 8, 52, 14, 38, 22, 19, 8, 6),
     "kyushu_shinkansen": (12, 18, 24, 16, 6),
@@ -1010,8 +1197,122 @@ def _compute_track_ahead(
     }
 
 
-def summarize_map_progress(diagram: RouteDiagram, progress_km: float) -> dict[str, object]:
-    """Compute interpolated (x, y), current station, next station, and progress along diagram."""
+def _compute_cab_ahead_status(
+    diagram: RouteDiagram,
+    track_ahead: dict[str, object],
+    *,
+    dist_next_km: float,
+    seg_t: float,
+    speed_kmh: int,
+    atc_limit: int,
+    limit_approach: int,
+    door_lamp: bool,
+) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
+    """Compute constant station stop distance, approaching speed limit alert, and signal aspect."""
+    stop_m = max(0, round(dist_next_km * 1000))
+    if stop_m >= 1000:
+        dist_label = f"{dist_next_km:.2f} km"
+    else:
+        dist_label = f"{stop_m} m"
+
+    if stop_m <= 15 or (speed_kmh == 0 and not door_lamp and seg_t < 0.05):
+        stop_zone = "stopped"
+    elif stop_m <= 400:
+        stop_zone = "stopping"
+    elif stop_m <= 1200:
+        stop_zone = "approach"
+    else:
+        stop_zone = "cruising"
+
+    is_hsr = "shinkansen" in diagram.id
+    curve_sev = str(track_ahead.get("curve_severity") or "straight")
+    line_max = 270 if is_hsr else (105 if diagram.total_km >= 25.0 else 60)
+
+    if curve_sev == "sharp":
+        curve_limit = 170 if is_hsr else 45
+    elif curve_sev == "moderate":
+        curve_limit = 210 if is_hsr else 65
+    elif stop_m <= 450:
+        curve_limit = 70 if is_hsr else 45
+    else:
+        curve_limit = line_max
+
+    effective_limit = atc_limit if atc_limit > 0 else curve_limit
+    if atc_limit > 0 and (speed_kmh > effective_limit or limit_approach >= 10):
+        alert_level = "overspeed"
+        limit_label = f"OVERSPEED! LIMIT {effective_limit} km/h"
+    elif (atc_limit > 0 and (limit_approach >= 5 or effective_limit < line_max)) or stop_m <= 800 or curve_sev in ("sharp", "moderate"):
+        alert_level = "approach"
+        limit_label = f"APPROACH LIMIT {effective_limit} km/h"
+    else:
+        alert_level = "normal"
+        limit_label = f"MAX {effective_limit} km/h"
+
+    speed_limit_ahead = {
+        "limit_kmh": effective_limit,
+        "alert_level": alert_level,
+        "label": limit_label,
+    }
+
+    # Approaching signal aspect, name & status
+    if is_hsr:
+        sig_kind = "atc"
+        sig_name = "ATC Cab Signal"
+        if not door_lamp and speed_kmh == 0 and atc_limit == 0:
+            aspect, sig_status = "stop", "Stop (ATC 0) · Doors Open"
+        elif effective_limit >= 220:
+            aspect, sig_status = "proceed", f"ATC {effective_limit} · Clear"
+        elif effective_limit >= 120:
+            aspect, sig_status = "reduced", f"ATC {effective_limit} · Reduced"
+        elif effective_limit >= 45:
+            aspect, sig_status = "caution", f"ATC {effective_limit} · Braking"
+        else:
+            aspect, sig_status = "restricted", f"ATC {effective_limit} · Stop Ctrl"
+    else:
+        sig_kind = "color_light"
+        if seg_t < 0.16 or (speed_kmh == 0 and not door_lamp):
+            sig_name = "Departure Signal"
+        elif stop_m <= 900:
+            sig_name = "Home Signal"
+        else:
+            sig_name = "Block Signal"
+
+        if not door_lamp and speed_kmh == 0 and stop_m <= 30:
+            aspect, sig_status = "stop", "Stop (Red) · Doors Open"
+        elif (atc_limit > 0 and atc_limit <= 25) or stop_m <= 250:
+            aspect, sig_status = "restricted", "Restricted (YY) · ≤25 km/h"
+        elif (atc_limit > 0 and atc_limit <= 50) or stop_m <= 650:
+            aspect, sig_status = "caution", "Caution (Yellow) · ≤45 km/h"
+        elif (atc_limit > 0 and atc_limit <= 80) or curve_sev == "sharp":
+            aspect, sig_status = "reduced", "Reduced (G+Y) · ≤75 km/h"
+        else:
+            aspect, sig_status = "proceed", "Proceed (Green) · Clear"
+
+    signal_ahead = {
+        "kind": sig_kind,
+        "name": sig_name,
+        "aspect": aspect,
+        "status": sig_status,
+        "limit_kmh": effective_limit,
+    }
+    stop_point = {
+        "distance_m": stop_m,
+        "distance_label": dist_label,
+        "zone": stop_zone,
+    }
+    return stop_point, speed_limit_ahead, signal_ahead
+
+
+def summarize_map_progress(
+    diagram: RouteDiagram,
+    progress_km: float,
+    *,
+    speed_kmh: int = 0,
+    atc_limit: int = 0,
+    limit_approach: int = 0,
+    door_lamp: bool = True,
+) -> dict[str, object]:
+    """Compute interpolated (x, y), stop point distance, limit alert, signal aspect & track ahead."""
     stations = diagram.stations
     total = max(0.1, diagram.total_km)
     if diagram.is_loop:
@@ -1053,6 +1354,18 @@ def summarize_map_progress(diagram: RouteDiagram, progress_km: float) -> dict[st
     else:
         dist_next = max(0.0, next_st.km - km)
 
+    ahead = _compute_track_ahead(diagram, seg_points, seg_idx, seg_t)
+    stop_pt, spd_alert, sig_ahead = _compute_cab_ahead_status(
+        diagram,
+        ahead,
+        dist_next_km=dist_next,
+        seg_t=seg_t,
+        speed_kmh=speed_kmh,
+        atc_limit=atc_limit,
+        limit_approach=limit_approach,
+        door_lamp=door_lamp,
+    )
+
     return {
         "diagram": diagram.to_dict(),
         "progress_km": round(km, 2),
@@ -1063,5 +1376,8 @@ def summarize_map_progress(diagram: RouteDiagram, progress_km: float) -> dict[st
         "current_station": cur_st.name,
         "next_station": next_st.name,
         "distance_to_next_km": round(dist_next, 2),
-        "track_ahead": _compute_track_ahead(diagram, seg_points, seg_idx, seg_t),
+        "track_ahead": ahead,
+        "stop_point": stop_pt,
+        "speed_limit_ahead": spd_alert,
+        "signal_ahead": sig_ahead,
     }
