@@ -635,6 +635,9 @@ class GuiServerTests(unittest.TestCase):
                     self.assertIn("voiceSelect", page_html)
                     self.assertIn("voiceRateSelect", page_html)
                     self.assertIn("btnTestVoice", page_html)
+                    # Duplicate left-panel gauges/lamps/meters already on controller SVG must stay removed
+                    for dup_id in ("gaugeArcVal", "doorLampTile", "trainSubPanel", "trainMeters"):
+                        self.assertNotIn(dup_id, page_html)
 
                     with mock.patch.object(
                         gui_server,

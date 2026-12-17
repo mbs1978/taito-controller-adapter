@@ -2123,6 +2123,22 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       fill: var(--accent);
       stroke: #e6fff8;
     }
+    .svg-lamp rect { transition: fill 0.2s, stroke 0.2s; }
+    .svg-lamp text { pointer-events: none; transition: fill 0.2s; }
+    .svg-lamp.lit-amber rect { fill: rgba(230, 172, 86, 0.34); stroke: #e6ac56; }
+    .svg-lamp.lit-amber text { fill: #ffe2ad; font-weight: 700; }
+    .svg-lamp.lit-green rect { fill: rgba(104, 197, 168, 0.32); stroke: #68c5a8; }
+    .svg-lamp.lit-green text { fill: #ccfaea; font-weight: 700; }
+    .svg-lamp.lit-red rect { fill: rgba(227, 110, 101, 0.38); stroke: #e36e65; }
+    .svg-lamp.lit-red text { fill: #ffd5d2; font-weight: 700; }
+    .svg-lamp.blink-amber { animation: lampPulse 1.15s ease-in-out infinite; }
+    .svg-lamp.blink-amber rect { fill: rgba(230, 172, 86, 0.34); stroke: #e6ac56; }
+    .svg-lamp.blink-amber text { fill: #ffe2ad; font-weight: 700; }
+    .svg-lamp.blink-red { animation: lampPulse 0.72s ease-in-out infinite; }
+    .svg-lamp.blink-red rect { fill: rgba(227, 110, 101, 0.42); stroke: #e36e65; }
+    .svg-lamp.blink-red text { fill: #ffd5d2; font-weight: 700; }
+    .svg-dia { fill: #4f6064; font-size: 6px; font-family: ui-monospace, monospace; }
+    .svg-dia.lit { fill: var(--accent); }
 
     /* Spatial button clusters matching controller layout */
     .btn-spatial {
@@ -2292,155 +2308,22 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     </header>
 
     <div class="grid">
-      <!-- Left: Neo-Zen Readouts, Gauges & Meters -->
+      <!-- Left: Unified Controller Deck, Route Load & Live Translator -->
       <section class="card">
         <div class="card-head">
-          <span class="card-title">Cab Readout &amp; Gauges</span>
+          <span class="card-title">Cab Console &amp; Telemetry</span>
           <span class="pill" id="controllerPill">Shinkansen TCPP-20011</span>
         </div>
 
-        <div class="gauges-wrap">
-          <div class="dial-box">
-            <svg viewBox="0 0 240 215" width="240" height="215" aria-label="Speedometer Gauge">
-              <g id="gaugeTicks"></g>
-              <path id="gaugeArcBg" d="" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="10" stroke-linecap="round" />
-              <path id="gaugeArcVal" d="" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" style="transition: stroke-dashoffset 0.16s ease-out, stroke 0.5s ease" />
-              <line id="gaugeNeedle" x1="120" y1="124" x2="120" y2="42" stroke="#e6efec" stroke-width="3" stroke-linecap="round" style="transform-origin: 120px 124px; transition: transform 0.14s ease-out" />
-              <circle cx="120" cy="124" r="7" fill="var(--accent)" />
-            </svg>
-            <div class="dial-center">
-              <div class="speed-num" id="speedReadout">000</div>
-              <div class="speed-unit">KM / H</div>
-              <div class="notch-badge" id="masterNotchBadge">N · RELEASE</div>
+        <!-- Interactive Physical Shinkansen Controller (Single Source of Truth for Gauges, Lamps, Handles & Buttons) -->
+        <div class="deck-wrap" id="shinkansenDeckWrap" style="margin-top:0">
+          <div class="subpanel-head" style="flex-wrap:wrap;gap:8px">
+            <span class="stat-label" id="masterNotchBadge">N (0x12) · Rel (0x1c)</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="pill" id="rumbleLeftPill" title="Left Handle Rumble">Rumble L</span>
+              <span class="pill" id="rumbleRightPill" title="Right Handle Rumble">Rumble R</span>
+              <button class="pill pill-btn" id="btnLampTest" type="button" title="Preview all controller indicators">Lamp Test</button>
             </div>
-          </div>
-
-          <div class="cab-telemetry">
-            <div class="atc-row">
-              <div class="stat-tile">
-                <div class="stat-label">ATC / Limit</div>
-                <div class="stat-val" id="atcReadout">---</div>
-              </div>
-              <div class="stat-tile">
-                <div class="stat-label">Speed Bar</div>
-                <div class="stat-val" id="gaugeStepsReadout">00 / 22</div>
-              </div>
-            </div>
-
-            <div class="stat-tile">
-              <div class="card-head" style="margin-bottom:4px">
-                <span class="stat-label">Limit Approach Meter</span>
-                <span class="stat-label" id="apprReadout">0 / 10</span>
-              </div>
-              <div class="approach-bar" id="approachBar"></div>
-            </div>
-
-            <div class="door-lamp" id="doorLampTile">
-              <div>
-                <div class="stat-label">Door Interlock (戸閉)</div>
-                <div style="font-size:0.9rem;font-weight:600;margin-top:2px" id="doorText">Open / Standby</div>
-              </div>
-              <div style="display:flex;align-items:center;gap:10px">
-                <span class="pill" id="rumbleLeftPill">L</span>
-                <span class="pill" id="rumbleRightPill">R</span>
-                <div class="door-bulb"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Per-Route Passenger Occupancy Indicator -->
-        <div class="pax-card" id="passengerCard">
-          <div class="pax-top">
-            <div>
-              <div class="stat-label">Route Passenger Load (Station Boarding Estimate)</div>
-              <div style="font-size:0.86rem;font-weight:600;margin-top:2px" id="paxRouteTitle">—</div>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px">
-              <span class="pax-count" id="paxCountReadout">0 / 0 pax</span>
-              <span class="pill" id="paxBadge">0% · —</span>
-            </div>
-          </div>
-          <div class="pax-route-row pax-controls">
-            <select id="routeSelect" aria-label="Active Route"></select>
-            <div class="pax-btns">
-              <button class="btn sm" type="button" data-pax-preset="offpeak">Off-Peak</button>
-              <button class="btn sm" type="button" data-pax-preset="regular">Regular</button>
-              <button class="btn sm" type="button" data-pax-preset="rush">Rush Hour</button>
-              <button class="btn sm" type="button" id="btnPaxMinus">-25</button>
-              <button class="btn sm" type="button" id="btnPaxPlus">+25</button>
-            </div>
-          </div>
-          <div class="pax-bar" id="paxLoadBar"></div>
-          <div class="pax-actions">
-            <span id="paxRouteMeta">Consist: —</span>
-            <span>Doors open at 0 km/h simulates station boarding/alighting</span>
-          </div>
-        </div>
-
-        <!-- Train Sub-Panel Indicators & 16-Car Unit Bar (TCPP-20011 Lower Panel) -->
-        <div class="subpanel" id="trainSubPanel">
-          <div class="subpanel-head">
-            <span class="stat-label">Fault &amp; Cab Indicators · 16-Car Formation (1U–4U)</span>
-            <button class="pill pill-btn" id="btnLampTest" type="button" title="Preview all GUI panel indicators">Lamp Test</button>
-          </div>
-          <div class="lamp-strip" id="lampStrip">
-            <div class="lamp-tile" id="lamp-kiki_kaihou"><span class="lamp-kanji">機器開放</span><span class="lamp-sub">Cutout</span></div>
-            <div class="lamp-tile" id="lamp-junbi_miryou"><span class="lamp-kanji">準備未了</span><span class="lamp-sub">Not Ready</span></div>
-            <div class="lamp-tile" id="lamp-daisha"><span class="lamp-kanji">台車</span><span class="lamp-sub">Bogie</span></div>
-            <div class="lamp-tile" id="lamp-atc"><span class="lamp-kanji">ATC</span><span class="lamp-sub">Signal</span></div>
-            <div class="lamp-tile" id="lamp-vcb"><span class="lamp-kanji">VCB</span><span class="lamp-sub">Breaker</span></div>
-            <div class="lamp-tile" id="lamp-denki_kiki"><span class="lamp-kanji">電気機器</span><span class="lamp-sub">Elec Eq.</span></div>
-            <div class="lamp-tile" id="lamp-densei_shikkou"><span class="lamp-kanji">電制失効</span><span class="lamp-sub">Regen Off</span></div>
-            <div class="lamp-tile" id="lamp-kinkyuu_brake"><span class="lamp-kanji">緊急ブレーキ</span><span class="lamp-sub">Emergency</span></div>
-          </div>
-          <div class="unit-bar" id="unitBar"></div>
-          <div class="diamond-row">
-            <span class="diamond-dot" id="dia-0">◆ 1U–2U</span>
-            <span class="diamond-dot" id="dia-1">◆ 3U–4U</span>
-          </div>
-        </div>
-
-        <!-- Train Notches (Left=Brake, Right=Power matching physical controller) -->
-        <div class="meters-grid" id="trainMeters">
-          <div class="meter-box">
-            <div class="meter-head">
-              <span class="meter-name">Brake Handle — Left (EB..B1..Rel)</span>
-              <span class="meter-val" id="brakeLabel">Release (0x1c)</span>
-            </div>
-            <div class="seg-row" id="brakeMeter"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head">
-              <span class="meter-name">Power Handle — Right (N..P13)</span>
-              <span class="meter-val" id="powerLabel">N (0x12)</span>
-            </div>
-            <div class="seg-row" id="powerMeter"></div>
-          </div>
-        </div>
-
-        <!-- Flight Yoke & Throttle (Jet de Go!) -->
-        <div class="flight-wrap" id="flightMeters">
-          <div class="reticle">
-            <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,0.08)"></div>
-            <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,0.08)"></div>
-            <div class="reticle-dot" id="yokeDot" style="left:50%;top:50%"></div>
-          </div>
-          <div class="meter-box">
-            <div class="meter-head">
-              <span class="meter-name">Thrust Lever</span>
-              <span class="meter-val" id="thrustLabel">0%</span>
-            </div>
-            <div class="seg-row" id="thrustMeter"></div>
-            <div style="margin-top:10px;font-size:0.82rem;color:var(--muted)" id="yokeCoords">Roll: 0.00 | Pitch: 0.00</div>
-          </div>
-        </div>
-
-        <!-- Interactive Physical Shinkansen Controller Mockup (TCPP-20011) -->
-        <div class="deck-wrap" id="shinkansenDeckWrap">
-          <div class="subpanel-head">
-            <span class="stat-label">Controller Layout · Shinkansen TCPP-20011 (Live Mirror)</span>
-            <span class="stat-label" style="opacity:0.75">Brake (L) · D-Pad · Select/Start · D/A/B/C · Power (R) · Pedal</span>
           </div>
           <svg class="deck-svg" id="shinkansenMockSvg" viewBox="0 0 640 374" aria-label="Taito Shinkansen Controller Physical Layout">
             <defs>
@@ -2455,7 +2338,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
               </linearGradient>
             </defs>
 
-            <!-- Horn Foot Pedal (bottom-left beneath Power handle) -->
+            <!-- Horn Foot Pedal (bottom-left beneath Brake handle) -->
             <g class="deck-pedal" id="mockPedal">
               <rect x="46" y="330" width="76" height="36" rx="8" fill="#2c4268" stroke="#4f6d9e" stroke-width="1.5" />
               <rect class="pedal-face" x="54" y="336" width="60" height="24" rx="5" fill="#4669a3" stroke="#7c9fd4" stroke-width="1" />
@@ -2473,20 +2356,34 @@ _INDEX_HTML = r"""<!DOCTYPE html>
             <text x="88" y="73" text-anchor="middle" font-size="8" fill="#6b7d80" font-family="ui-monospace, monospace">WATCH</text>
 
             <!-- Telemetry Glass Display Window -->
-            <rect x="148" y="16" width="346" height="110" rx="8" fill="#070a0e" stroke="#384454" stroke-width="1.5" />
+            <rect x="142" y="13" width="358" height="116" rx="8" fill="#070a0e" stroke="#384454" stroke-width="1.5" />
             <g id="mockSpeedBars"></g>
             <!-- ATC Ring + Value -->
-            <circle cx="204" cy="64" r="20" fill="#0d131a" stroke="#2c3a47" stroke-width="2.5" id="mockAtcRing" />
-            <text x="204" y="68" text-anchor="middle" font-size="12" font-weight="700" fill="#68c5a8" font-family="ui-monospace, monospace" id="mockAtcTxt">---</text>
-            <text x="204" y="92" text-anchor="middle" font-size="7.5" fill="#8ea19d" font-family="ui-monospace, monospace">ATC</text>
+            <circle cx="196" cy="56" r="19" fill="#0d131a" stroke="#2c3a47" stroke-width="2.5" id="mockAtcRing" />
+            <text x="196" y="60" text-anchor="middle" font-size="11.5" font-weight="700" fill="#68c5a8" font-family="ui-monospace, monospace" id="mockAtcTxt">---</text>
+            <text x="196" y="83" text-anchor="middle" font-size="7" fill="#8ea19d" font-family="ui-monospace, monospace">ATC</text>
             <!-- 10-LED Limit Approach Bar -->
             <g id="mockApprBars"></g>
             <!-- Speed Digital Readout -->
-            <text x="366" y="78" text-anchor="end" font-size="28" font-weight="700" fill="#e36e65" font-family="ui-monospace, monospace" id="mockSpdTxt">000</text>
-            <text x="372" y="78" text-anchor="start" font-size="9.5" fill="#9fb2ae" font-family="ui-monospace, monospace">km/h</text>
-            <!-- Mini 8 Fault Lamps & 16-Car Strip on Console Glass -->
-            <g id="mockMiniLamps"></g>
-            <g id="mockMiniCars"></g>
+            <text x="366" y="73" text-anchor="end" font-size="26" font-weight="700" fill="#e36e65" font-family="ui-monospace, monospace" id="mockSpdTxt">000</text>
+            <text x="372" y="73" text-anchor="start" font-size="9" fill="#9fb2ae" font-family="ui-monospace, monospace">km/h</text>
+
+            <!-- 8 Fault & Cab Indicator Lamps (on Controller Console Glass) -->
+            <g id="mockMiniLamps">
+              <g class="svg-lamp" id="lamp-kiki_kaihou"><rect x="150" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="170.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">機器開放</text><text x="170.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">CUTOUT</text></g>
+              <g class="svg-lamp" id="lamp-junbi_miryou"><rect x="193" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="213.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">準備未了</text><text x="213.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">NOT RDY</text></g>
+              <g class="svg-lamp" id="lamp-daisha"><rect x="236" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="256.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">台車</text><text x="256.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">BOGIE</text></g>
+              <g class="svg-lamp" id="lamp-atc"><rect x="279" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="299.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="ui-monospace, monospace">ATC</text><text x="299.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">SIGNAL</text></g>
+              <g class="svg-lamp" id="lamp-vcb"><rect x="322" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="342.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="ui-monospace, monospace">VCB</text><text x="342.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">BREAKER</text></g>
+              <g class="svg-lamp" id="lamp-denki_kiki"><rect x="365" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="385.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">電気機器</text><text x="385.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">ELEC EQ</text></g>
+              <g class="svg-lamp" id="lamp-densei_shikkou"><rect x="408" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="428.5" y="94.5" text-anchor="middle" font-size="6.2" fill="#9fb2ae" font-family="sans-serif">電制失効</text><text x="428.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">REGEN</text></g>
+              <g class="svg-lamp" id="lamp-kinkyuu_brake"><rect x="451" y="87" width="41" height="16" rx="2.5" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.16)" stroke-width="0.7" /><text x="471.5" y="94.5" text-anchor="middle" font-size="6" fill="#9fb2ae" font-family="sans-serif">緊急ブレーキ</text><text x="471.5" y="101" text-anchor="middle" font-size="4.8" fill="#708480" font-family="ui-monospace, monospace">EMERG</text></g>
+            </g>
+
+            <!-- 16-Car Formation Bar (1U-4U) & Diamonds -->
+            <g id="unitBar"></g>
+            <text class="svg-dia" id="dia-0" x="234" y="126.5" text-anchor="middle">◆ 1U–2U</text>
+            <text class="svg-dia" id="dia-1" x="408" y="126.5" text-anchor="middle">◆ 3U–4U</text>
 
             <!-- Door Interlock Plaque & Lamp (戸じめ) -->
             <rect x="524" y="34" width="60" height="22" rx="4" fill="#10151b" stroke="#475569" stroke-width="1" />
@@ -2576,7 +2473,52 @@ _INDEX_HTML = r"""<!DOCTYPE html>
           </svg>
         </div>
 
-        <div class="btn-spatial" id="buttonMatrix"></div>
+        <!-- Flight Yoke & Throttle (shown only in Jet de Go! mode) -->
+        <div class="flight-wrap" id="flightMeters">
+          <div class="reticle">
+            <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,0.08)"></div>
+            <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,0.08)"></div>
+            <div class="reticle-dot" id="yokeDot" style="left:50%;top:50%"></div>
+          </div>
+          <div class="meter-box">
+            <div class="meter-head">
+              <span class="meter-name">Thrust Lever</span>
+              <span class="meter-val" id="thrustLabel">0%</span>
+            </div>
+            <div class="seg-row" id="thrustMeter"></div>
+            <div style="margin-top:10px;font-size:0.82rem;color:var(--muted)" id="yokeCoords">Roll: 0.00 | Pitch: 0.00</div>
+          </div>
+        </div>
+        <div class="btn-spatial" id="buttonMatrix" style="display:none"></div>
+
+        <!-- Per-Route Passenger Occupancy Indicator -->
+        <div class="pax-card" id="passengerCard">
+          <div class="pax-top">
+            <div>
+              <div class="stat-label">Route Passenger Load (Station Boarding Estimate)</div>
+              <div style="font-size:0.86rem;font-weight:600;margin-top:2px" id="paxRouteTitle">—</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="pax-count" id="paxCountReadout">0 / 0 pax</span>
+              <span class="pill" id="paxBadge">0% · —</span>
+            </div>
+          </div>
+          <div class="pax-route-row pax-controls">
+            <select id="routeSelect" aria-label="Active Route"></select>
+            <div class="pax-btns">
+              <button class="btn sm" type="button" data-pax-preset="offpeak">Off-Peak</button>
+              <button class="btn sm" type="button" data-pax-preset="regular">Regular</button>
+              <button class="btn sm" type="button" data-pax-preset="rush">Rush Hour</button>
+              <button class="btn sm" type="button" id="btnPaxMinus">-25</button>
+              <button class="btn sm" type="button" id="btnPaxPlus">+25</button>
+            </div>
+          </div>
+          <div class="pax-bar" id="paxLoadBar"></div>
+          <div class="pax-actions">
+            <span id="paxRouteMeta">Consist: —</span>
+            <span>Doors open at 0 km/h simulates station boarding/alighting</span>
+          </div>
+        </div>
 
         <!-- Live Japanese -> English Translation Reader & Overlay Status -->
         <div class="trans-card" id="translationCard">
@@ -2783,76 +2725,36 @@ _INDEX_HTML = r"""<!DOCTYPE html>
     }
 
     function initGaugeSvg() {
-      const d = arcPath(CX, CY, R, -130, 130);
-      $("gaugeArcBg").setAttribute("d", d);
-      const valArc = $("gaugeArcVal");
-      valArc.setAttribute("d", d);
-      const len = valArc.getTotalLength();
-      valArc.dataset.len = String(len);
-      valArc.style.strokeDasharray = `${len} ${len}`;
-      valArc.style.strokeDashoffset = String(len);
-
-      const ticks = $("gaugeTicks");
-      let html = "";
-      for (let i = 1; i <= 22; i++) {
-        const ang = -130 + (i / 22) * 260;
-        const [x0, y0] = polar(CX, CY, R - 13, ang);
-        const [x1, y1] = polar(CX, CY, R - 5, ang);
-        html += `<line id="gseg-${i}" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="rgba(255,255,255,0.1)" stroke-width="4" stroke-linecap="round" />`;
-      }
-      ticks.innerHTML = html;
-
-      $("approachBar").innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="appr-seg" id="appr-${i}"></div>`).join("");
       $("paxLoadBar").innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="pax-seg" id="paxSeg-${i}"></div>`).join("");
-      $("powerMeter").innerHTML = Array.from({ length: 13 }, (_, i) => `<div class="seg" id="pwr-${i}"></div>`).join("");
-      $("brakeMeter").innerHTML = Array.from({ length: 8 }, (_, i) => `<div class="seg" id="brk-${i}"></div>`).join("");
       $("thrustMeter").innerHTML = Array.from({ length: 10 }, (_, i) => `<div class="seg" id="thr-${i}"></div>`).join("");
-      $("unitBar").innerHTML = [1, 2, 3, 4].map((u) => {
-        const start = (u - 1) * 4 + 1;
-        const cells = [0, 1, 2, 3].map((k) => {
-          const car = start + k;
-          return `<div class="car-cell" id="car-${car}">${car}</div>`;
-        }).join("");
-        return `<div class="unit-group"><div class="unit-hdr"><span class="unit-badge">${u}U</span><span>${start}–${start + 3}</span></div><div class="car-cells">${cells}</div></div>`;
-      }).join("");
 
       const sb = [];
       for (let i = 1; i <= 22; i++) {
-        const bx = 164 + (i - 1) * 14.3;
+        const bx = 160 + (i - 1) * 14.5;
         const bh = 8 + Math.round((i / 22) * 5);
-        sb.push(`<rect id="mockBar-${i}" x="${bx.toFixed(1)}" y="${(36 - bh).toFixed(1)}" width="10" height="${bh}" rx="1.5" fill="rgba(255,255,255,0.10)" />`);
+        sb.push(`<rect id="mockBar-${i}" x="${bx.toFixed(1)}" y="${(32 - bh).toFixed(1)}" width="10" height="${bh}" rx="1.5" fill="rgba(255,255,255,0.10)" />`);
       }
       $("mockSpeedBars").innerHTML = sb.join("");
 
       const ab = [];
       for (let i = 0; i < 10; i++) {
         const ax = 248 + i * 14.5;
-        ab.push(`<rect id="mockAppr-${i}" x="${ax.toFixed(1)}" y="44" width="11" height="5" rx="1" fill="rgba(255,255,255,0.10)" />`);
+        ab.push(`<rect id="mockAppr-${i}" x="${ax.toFixed(1)}" y="39" width="11" height="5" rx="1" fill="rgba(255,255,255,0.10)" />`);
       }
       $("mockApprBars").innerHTML = ab.join("");
 
-      const mLamps = [
-        ["kiki_kaihou", "機器"],
-        ["junbi_miryou", "準備"],
-        ["daisha", "台車"],
-        ["atc", "ATC"],
-        ["vcb", "VCB"],
-        ["denki_kiki", "電気"],
-        ["densei_shikkou", "電制"],
-        ["kinkyuu_brake", "緊急"],
-      ];
-      $("mockMiniLamps").innerHTML = mLamps.map(([k, lbl], idx) => {
-        const lx = 158 + idx * 41;
-        return `<rect id="mockMiniLamp-${k}" x="${lx}" y="96" width="38" height="11" rx="2" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.18)" stroke-width="0.6" /><text x="${lx + 19}" y="104" text-anchor="middle" font-size="6.5" fill="#9fb2ae" font-family="sans-serif">${lbl}</text>`;
-      }).join("");
-
       const mc = [];
+      for (let u = 1; u <= 4; u++) {
+        const ux = 150 + (u - 1) * 86;
+        mc.push(`<text x="${ux + 3}" y="114" font-size="5.5" font-weight="700" fill="#8ea19d" font-family="ui-monospace, monospace">${u}U</text>`);
+      }
       for (let c = 1; c <= 16; c++) {
         const grp = Math.floor((c - 1) / 4);
-        const cx = 158 + (c - 1) * 19.5 + grp * 4;
-        mc.push(`<rect id="mockMiniCar-${c}" x="${cx.toFixed(1)}" y="111" width="16.5" height="7" rx="1.5" fill="rgba(255,255,255,0.09)" />`);
+        const cx = 162 + (c - 1) * 18.8 + grp * 10;
+        mc.push(`<rect id="mockMiniCar-${c}" x="${cx.toFixed(1)}" y="107" width="15.5" height="9" rx="1.5" fill="rgba(255,255,255,0.09)" />`);
+        mc.push(`<text x="${(cx + 7.75).toFixed(1)}" y="113.5" text-anchor="middle" font-size="5.5" font-weight="700" fill="#9fb2ae" font-family="ui-monospace, monospace" pointer-events="none">${c}</text>`);
       }
-      $("mockMiniCars").innerHTML = mc.join("");
+      $("unitBar").innerHTML = mc.join("");
     }
 
     let UI_LAMP_TEST = false;
@@ -3007,58 +2909,37 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       else if ((inp.power_index || 0) > 0) mood = "power";
       document.body.setAttribute("data-mood", mood);
 
-      // Gauges (preview full illuminated upper console during Lamp Test)
+      // Console telemetry (single source of truth inside Shinkansen controller deck)
       const dispSpeed = lampTestActive ? 300 : Number(leds.speedometer || 0);
-      const spd = Math.max(0, Math.min(330, dispSpeed));
-      const frac = spd / 330;
-      const valArc = $("gaugeArcVal");
-      const len = Number(valArc.dataset.len || 1);
-      valArc.style.strokeDashoffset = String(len * (1 - frac));
-      $("gaugeNeedle").style.transform = `rotate(${(-130 + frac * 260).toFixed(1)}deg)`;
-      $("speedReadout").textContent = String(Math.round(dispSpeed)).padStart(3, "0");
-
       const gaugeSteps = lampTestActive ? 22 : Math.max(0, Math.min(22, Number(leds.speed_gauge || 0)));
-      $("gaugeStepsReadout").textContent = `${String(gaugeSteps).padStart(2, "0")} / 22`;
       for (let i = 1; i <= 22; i++) {
-        const el = $(`gseg-${i}`);
-        if (el) el.setAttribute("stroke", i <= gaugeSteps ? "var(--accent)" : "rgba(255,255,255,0.1)");
         const mel = $(`mockBar-${i}`);
         if (mel) mel.setAttribute("fill", i <= gaugeSteps ? (i >= 18 ? "#e36e65" : (i >= 12 ? "#e6ac56" : "#64d2b4")) : "rgba(255,255,255,0.10)");
       }
 
       const atc = lampTestActive ? 270 : Number(leds.atc_limit || 0);
-      $("atcReadout").textContent = atc > 0 ? String(atc).padStart(3, "0") : "---";
       const appr = lampTestActive ? 10 : Math.max(0, Math.min(10, Number(leds.limit_approach || 0)));
-      $("apprReadout").textContent = `${appr} / 10`;
       for (let i = 0; i < 10; i++) {
-        const el = $(`appr-${i}`);
-        el.className = "appr-seg";
-        if (i < appr) el.classList.add(i >= 8 ? "lit-hi" : (i >= 5 ? "lit-mid" : "lit-low"));
         const ma = $(`mockAppr-${i}`);
         if (ma) ma.setAttribute("fill", i < appr ? (i >= 8 ? "#e36e65" : (i >= 5 ? "#e6ac56" : "#64d2b4")) : "rgba(255,255,255,0.10)");
       }
 
       const closed = lampTestActive ? true : Boolean(leds.door_lamp);
-      $("doorLampTile").className = closed ? "door-lamp closed" : "door-lamp";
-      $("doorText").textContent = closed ? "Locked · Clear to Depart" : "Open / Standby";
       $("rumbleLeftPill").className = (lampTestActive || leds.left_rumble) ? "pill on" : "pill";
       $("rumbleRightPill").className = (lampTestActive || leds.right_rumble) ? "pill on" : "pill";
 
-      $("trainSubPanel").style.display = isJet ? "none" : "grid";
-      $("trainMeters").style.display = isJet ? "none" : "grid";
       $("shinkansenDeckWrap").style.display = isJet ? "none" : "block";
       $("flightMeters").className = isJet ? "flight-wrap visible" : "flight-wrap";
+      $("buttonMatrix").style.display = isJet ? "grid" : "none";
 
       const activeBtns = new Set([...(inp.buttons || []), ...(inp.dpad || []), ...(inp.pedal_pressed ? ["Pedal"] : [])]);
 
       if (!isJet) {
         const pIdx = Number(inp.power_index || 0);
         const bIdx = Number(inp.brake_index || 0);
-        $("masterNotchBadge").textContent = `${inp.power_label || "N"} · ${inp.brake_label || "Release"}`;
-        $("powerLabel").textContent = `${inp.power_label || "N"} (0x${Number(inp.power_raw || 0x12).toString(16).padStart(2, "0")})`;
-        $("brakeLabel").textContent = `${inp.brake_label || "Release"} (0x${Number(inp.brake_raw || 0x1c).toString(16).padStart(2, "0")})`;
-        for (let i = 0; i < 13; i++) $(`pwr-${i}`).className = i < pIdx ? "seg on-power" : "seg";
-        for (let i = 0; i < 8; i++) $(`brk-${i}`).className = i < bIdx ? (bIdx >= 8 ? "seg on-eb" : "seg on-brake") : "seg";
+        const pHex = `0x${Number(inp.power_raw || 0x12).toString(16).padStart(2, "0")}`;
+        const bHex = `0x${Number(inp.brake_raw || 0x1c).toString(16).padStart(2, "0")}`;
+        $("masterNotchBadge").textContent = `${inp.power_label || "N"} (${pHex}) · ${inp.brake_label || "Rel"} (${bHex})`;
 
         const panel = st.panel || {};
         const lamps = lampTestActive ? {
@@ -3074,36 +2955,18 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         for (const [key, val] of Object.entries(lamps)) {
           const el = $(`lamp-${key}`);
           if (el) {
-            let cls = "lamp-tile";
+            let cls = "svg-lamp";
             if (val === "amber") cls += " lit-amber";
             else if (val === "green") cls += " lit-green";
             else if (val === "red") cls += " lit-red";
             else if (val === "blink-amber") cls += " blink-amber";
             else if (val === "blink-red") cls += " blink-red";
-            el.className = cls;
-          }
-          const mLamp = $(`mockMiniLamp-${key}`);
-          if (mLamp) {
-            let fill = "rgba(255,255,255,0.08)";
-            if (val === "amber" || val === "blink-amber") fill = "rgba(230,172,86,0.75)";
-            else if (val === "green") fill = "rgba(104,197,168,0.75)";
-            else if (val === "red" || val === "blink-red") fill = "rgba(227,110,101,0.85)";
-            mLamp.setAttribute("fill", fill);
+            el.setAttribute("class", cls);
           }
         }
         const unitMode = lampTestActive ? "power" : (panel.unit_mode || "idle");
         const litCars = lampTestActive ? 16 : Number(panel.lit_cars || 0);
         for (let c = 1; c <= 16; c++) {
-          const cel = $(`car-${c}`);
-          if (cel) {
-            let ccls = "car-cell";
-            if (c <= litCars && unitMode !== "idle") {
-              if (unitMode === "eb") ccls += " on-eb";
-              else if (unitMode === "brake") ccls += " on-brake";
-              else ccls += " on-power";
-            }
-            cel.className = ccls;
-          }
           const mCar = $(`mockMiniCar-${c}`);
           if (mCar) {
             let mcFill = "rgba(255,255,255,0.09)";
@@ -3118,7 +2981,7 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         const dias = lampTestActive ? [true, true] : (panel.diamonds || [false, false]);
         for (let d = 0; d < 2; d++) {
           const del = $(`dia-${d}`);
-          if (del) del.className = dias[d] ? "diamond-dot lit" : "diamond-dot";
+          if (del) del.setAttribute("class", dias[d] ? "svg-dia lit" : "svg-dia");
         }
 
         // Update physical mock Shinkansen controller deck SVG
@@ -3155,21 +3018,20 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         if (pedalEl) pedalEl.classList.toggle("active", activeBtns.has("Pedal"));
       } else {
         const roll = Number(inp.roll || 0), pitch = Number(inp.pitch || 0), thr = Number(inp.throttle || 0);
-        $("masterNotchBadge").textContent = `THR ${Math.round(thr * 100)}%`;
         $("yokeDot").style.left = `${50 + roll * 42}%`;
         $("yokeDot").style.top = `${50 - pitch * 42}%`;
         $("thrustLabel").textContent = `${Math.round(thr * 100)}%`;
         $("yokeCoords").textContent = `Roll: ${roll.toFixed(2)} | Pitch: ${pitch.toFixed(2)}`;
         const thrLit = Math.round(thr * 10);
         for (let i = 0; i < 10; i++) $(`thr-${i}`).className = i < thrLit ? "seg on-power" : "seg";
-      }
 
-      const cap = (key, label = key, extra = "") =>
-        `<span class="keycap ${extra} ${activeBtns.has(key) ? "active" : ""}">${label}</span>`;
-      const crossHtml = `<div class="cluster-cross" aria-label="Directional Pad">${cap("DpadUp", "▲ Up", "pos-up")}${cap("DpadLeft", "◀ Left", "pos-left")}<span class="pos-ctr"></span>${cap("DpadRight", "▶ Right", "pos-right")}${cap("DpadDown", "▼ Down", "pos-down")}</div>`;
-      const sysHtml = `<div class="cluster-sys"><div class="cluster-sys-row">${cap("Select", "SELECT")}${cap("Start", "START")}</div>${isJet ? "" : cap("Pedal", "HORN PEDAL")}</div>`;
-      const diamondHtml = `<div class="cluster-diamond" aria-label="Letter Buttons">${cap("D", "D", "pos-d")}${cap("A", "A", "pos-a")}${cap("C", "C", "pos-c")}${cap("B", "B", "pos-b")}</div>`;
-      $("buttonMatrix").innerHTML = `${crossHtml}${sysHtml}${diamondHtml}`;
+        const cap = (key, label = key, extra = "") =>
+          `<span class="keycap ${extra} ${activeBtns.has(key) ? "active" : ""}">${label}</span>`;
+        const crossHtml = `<div class="cluster-cross" aria-label="Directional Pad">${cap("DpadUp", "▲ Up", "pos-up")}${cap("DpadLeft", "◀ Left", "pos-left")}<span class="pos-ctr"></span>${cap("DpadRight", "▶ Right", "pos-right")}${cap("DpadDown", "▼ Down", "pos-down")}</div>`;
+        const sysHtml = `<div class="cluster-sys"><div class="cluster-sys-row">${cap("Select", "SELECT")}${cap("Start", "START")}</div></div>`;
+        const diamondHtml = `<div class="cluster-diamond" aria-label="Letter Buttons">${cap("D", "D", "pos-d")}${cap("A", "A", "pos-a")}${cap("C", "C", "pos-c")}${cap("B", "B", "pos-b")}</div>`;
+        $("buttonMatrix").innerHTML = `${crossHtml}${sysHtml}${diamondHtml}`;
+      }
 
       const rt = st.route || {};
       renderRouteOptions(rt.route_id || "");
