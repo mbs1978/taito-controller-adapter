@@ -15,5 +15,23 @@ if ! id -nG "$USER" | grep -qw input; then
   echo "Added $USER to the 'input' group (re-login required if /dev/uinput permission fails)."
 fi
 
-echo "Done! Launch Taito Controller Adapter GUI with:"
+APP_DIR="$HOME/.local/share/applications"
+ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+mkdir -p "$APP_DIR" "$ICON_DIR"
+python3 "$PROJECT_DIR/scripts/generate_app_icon.py" --png "$ICON_DIR/taito-cab-studio.png"
+
+cat > "$APP_DIR/taito-cab-studio.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Taito Cab Studio
+Comment=Taito Controller Adapter dashboard and bridge (no terminal window)
+Exec=python3 "$PROJECT_DIR/scripts/taito-cab-tray.py"
+Icon=taito-cab-studio
+Terminal=false
+Categories=Game;Utility;
+StartupNotify=true
+EOF
+chmod +x "$PROJECT_DIR/scripts/taito-cab-tray.py" "$APP_DIR/taito-cab-studio.desktop"
+
+echo "Done! Launch 'Taito Cab Studio' from your desktop app menu (no terminal required), or run:"
 echo "  PYTHONPATH=\"$PROJECT_DIR/src\" python3 -m densha_shinkansen gui"

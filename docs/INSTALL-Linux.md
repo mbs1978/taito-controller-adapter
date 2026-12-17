@@ -41,20 +41,13 @@ This script:
 
 ## 3. Launching Taito Cab Studio
 
-### GUI Mode (Browser Dashboard)
-```bash
-./scripts/run-linux.sh
-```
-*(Equivalent to `PYTHONPATH=src python3 -m densha_shinkansen gui -v`.)*
+### Desktop Application Launcher (No Terminal Window)
+`./scripts/install-linux.sh` installs **Taito Cab Studio** into your desktop app menu (`~/.local/share/applications/taito-cab-studio.desktop`, `Terminal=false`) and launches `scripts/taito-cab-tray.py` silently in the background alongside an app window (and system tray icon when GTK/AppIndicator3 is available). Close using **Quit App** in the Studio header or tray menu.
 
-### Headless Mode (Background / Server / Steam Deck Gaming Mode)
+### GUI / Headless / Menu (Terminal)
 ```bash
-./scripts/run-linux.sh --headless
-```
-*(Equivalent to `PYTHONPATH=src python3 -m densha_shinkansen headless -v`.)*
-
-### Terminal Menu Mode
-```bash
+./scripts/run-linux.sh            # Open GUI
+./scripts/run-linux.sh --headless # Background / Steam Deck mode
 PYTHONPATH=src python3 -m densha_shinkansen menu
 ```
 

@@ -508,6 +508,10 @@ class GuiServerTests(unittest.TestCase):
                         "/api/retroarch-install",
                         "/api/connection/save",
                         "/api/route",
+                        "/api/app/update-install",
+                        "/api/app/shutdown",
+                        "/api/app/launch-agent",
+                        "/api/app/open-window",
                     ):
                         status, err_bytes = self._request(
                             port,
@@ -655,6 +659,8 @@ class GuiServerTests(unittest.TestCase):
                         "btnMapZoomOut",
                         "btnMapReset",
                         "btnMapFollow",
+                        "btnCheckUpdates",
+                        "btnQuitApp",
                         "mapAheadLegend",
                         "mapGradeHud",
                         "mapCurveHud",

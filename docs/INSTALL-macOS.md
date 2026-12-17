@@ -26,28 +26,25 @@ Control **Densha de GO!** and **Train Simulator** titles on macOS with your **Ta
 
 ---
 
-## 2. Launching Taito Cab Studio (GUI)
+## 2. Launching Taito Cab Studio (No Terminal Window Required)
 
-### Option A — Finder Double-Click (Recommended)
-Double-click **`Start Taito Controller Adapter.command`** in this folder.
-- Automatically launches OpenJoystickDriver if it isn't running.
-- Starts the controller bridge and opens **Taito Cab Studio** in your browser at `http://127.0.0.1:8765`.
-
-### Option B — Terminal
+### Option A — Menu Bar & Standalone `.app` (Recommended)
+Install **`Taito Cab Studio.app`** into `/Applications` (or `~/Applications`) once:
 ```bash
-PYTHONPATH=src python3 -m densha_shinkansen gui -v
+chmod +x scripts/install-macos-app.sh
+./scripts/install-macos-app.sh
 ```
+- Launch **Taito Cab Studio** from `/Applications`, Spotlight, or Launchpad — **zero Terminal window opens**.
+- Lives in the top-right **macOS Menu Bar** (`🚆` tram icon) so you can close the Studio window anytime while playing without interrupting the controller bridge or Tailscale cockpit.
+- Includes one-click **Open Studio Window**, **Start/Stop Bridge**, **Copy Tailscale URL**, **Launch in Background at Login**, **Check for Updates**, **View Logs**, and clean **Quit Taito Cab Studio**.
 
-### Option C — Headless / Background Mode (No Browser Window)
-Use this when driving from another device (iPad, Windows PC, Steam Deck) or running in the background:
+### Option B — Finder `.command` Script
+Double-click **`Start Taito Controller Adapter.command`** in this folder if you prefer launching from a Terminal log window.
+
+### Option C — Terminal / Headless Mode
 ```bash
-./"Start Taito Controller Adapter.command" --headless
-# or:
 PYTHONPATH=src python3 -m densha_shinkansen headless -v
-```
-
-### Option D — Interactive Terminal Menu (CLI Only)
-```bash
+# or menu / direct GUI:
 PYTHONPATH=src python3 -m densha_shinkansen menu
 ```
 

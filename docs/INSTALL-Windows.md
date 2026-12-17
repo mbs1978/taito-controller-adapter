@@ -33,25 +33,13 @@ Run **Taito Controller Adapter** and **Taito Cab Studio** on Windows 10 / 11 wit
 
 ## 2. Launching Taito Cab Studio
 
-### Option A — Double-Click Launcher (GUI)
-Double-click **`scripts\Start-Taito-Controller-Adapter.bat`**.
-This opens **Taito Cab Studio** at `http://127.0.0.1:8765`.
+### Option A — System Tray App & Start Menu Shortcut (No Console Window, Recommended)
+Running `.\scripts\install-windows.ps1` creates Start Menu and Desktop shortcuts named **Taito Cab Studio** pointing to `scripts\Taito-Cab-Studio-Tray.ps1`.
+- Opens a Windows system tray icon (`Open Studio Window`, `Start/Stop Bridge`, `Copy Tailscale URL`, `Check for Updates`, `View Logs`, `Quit`) with **no black console window**.
+- Closing the Studio window leaves the controller bridge running in the tray until you click **Quit**.
 
-### Option B — Headless Mode (No Browser Window)
-```bat
-scripts\Start-Taito-Controller-Adapter.bat --headless
-```
-Or from PowerShell:
-```powershell
-$env:PYTHONPATH = "$PWD\src"
-python -m densha_shinkansen headless -v
-```
-
-### Option C — CLI Menu or Direct Bridge
-```powershell
-$env:PYTHONPATH = "$PWD\src"
-python -m densha_shinkansen menu
-```
+### Option B — Batch Launcher / Headless CLI
+Double-click **`scripts\Start-Taito-Controller-Adapter.bat`** (or pass `--headless` for background mode).
 
 ---
 

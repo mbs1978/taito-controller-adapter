@@ -22,6 +22,16 @@ import threading
 import time
 import webbrowser
 
+from .app_lifecycle import (
+    check_for_updates,
+    default_log_path,
+    get_app_version,
+    install_update_from_release,
+    is_launch_agent_enabled,
+    open_studio_window,
+    restart_current_process,
+    set_launch_agent_enabled,
+)
 from .emulator_detect import detect_active_emulator_and_game
 from .gamepad_backend import detect_default_backend, is_android
 from .pine_client import PINE_DEFAULT_SLOT, read_pcsx2_pine_setting, resolve_pine_socket_path
@@ -1313,6 +1323,12 @@ class BridgeController:
             "is_android": is_android(),
             "read_only": self._read_only,
             "default_backend": detect_default_backend(),
+            "app": {
+                "name": "Taito Cab Studio",
+                "version": get_app_version(),
+                "log_path": str(default_log_path()),
+                "launch_agent_enabled": is_launch_agent_enabled(),
+            },
             **conn,
             "games": [_game_to_dict(g) for g in GAME_CATALOG],
             "routes": [_route_to_dict(r) for r in ROUTE_CATALOG],
@@ -2509,7 +2525,9 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         <span class="pill" id="backendPill">Backend: auto</span>
         <span class="pill" id="pinePill">PCSX2 PINE: —</span>
         <span class="pill" id="tailscalePill">Tailscale: Checking</span>
+        <button class="pill pill-btn" id="btnCheckUpdates" type="button" title="Check GitHub Releases for app updates">Updates</button>
         <button class="pill pill-btn" id="btnViewMode" type="button" title="Toggle full-width cockpit viewer">Cockpit View</button>
+        <button class="pill pill-btn warn" id="btnQuitApp" type="button" title="Cleanly stop controller bridge and shut down app">Quit App</button>
       </div>
     </header>
 
@@ -3784,6 +3802,13 @@ _INDEX_HTML = r"""<!DOCTYPE html>
 
     function applyConnectionMeta(meta) {
       if (!meta) return;
+      const appMeta = meta.app || {};
+      if ($("btnCheckUpdates") && appMeta.version && !$("btnCheckUpdates").dataset.checked) {
+        $("btnCheckUpdates").textContent = `v${appMeta.version}`;
+      }
+      if (meta.read_only) {
+        if ($("btnQuitApp")) $("btnQuitApp").style.display = "none";
+      }
       const ts = meta.tailscale || {};
       if (ts.running && (ts.ip || ts.dns_name)) {
         $("tailscalePill").textContent = `Tailscale: ${ts.ip || ts.dns_name}`;
@@ -4289,6 +4314,74 @@ _INDEX_HTML = r"""<!DOCTYPE html>
         $("diagLog").textContent = res.output || "Done.";
       });
 
+      if ($("btnCheckUpdates")) {
+        let pendingUpdate = null;
+        $("btnCheckUpdates").addEventListener("click", async () => {
+          const btn = $("btnCheckUpdates");
+          if (pendingUpdate && pendingUpdate.update_available && pendingUpdate.can_self_update) {
+            if (!window.confirm(`Install Taito Controller Adapter v${pendingUpdate.latest_version} from GitHub and restart?`)) {
+              return;
+            }
+            btn.disabled = true;
+            btn.textContent = "Updating...";
+            $("diagLog").textContent = `Downloading v${pendingUpdate.latest_version} from GitHub...`;
+            try {
+              const res = await api("/api/app/update-install", {});
+              $("diagLog").textContent = res.message || res.error || JSON.stringify(res);
+              $("gameBanner").textContent = res.ok ? `Updated to v${res.installed_version} — restarting...` : `Update failed: ${res.error}`;
+              if (res.ok) {
+                setTimeout(() => window.location.reload(), 2600);
+              }
+            } catch (err) {
+              $("diagLog").textContent = `Update failed: ${err.message || err}`;
+            } finally {
+              btn.disabled = false;
+            }
+            return;
+          }
+
+          btn.disabled = true;
+          btn.textContent = "Checking...";
+          try {
+            const info = await api("/api/app/update-check");
+            btn.dataset.checked = "1";
+            if (!info.ok) {
+              btn.textContent = "Update Check Failed";
+              $("diagLog").textContent = info.error || "Could not reach GitHub Releases.";
+            } else if (info.update_available) {
+              pendingUpdate = info;
+              btn.className = "pill pill-btn on";
+              btn.textContent = info.can_self_update ? `Update → v${info.latest_version}` : `New: v${info.latest_version}`;
+              $("diagLog").textContent = `Update available: v${info.current_version} → v${info.latest_version}\n${info.release_url}\n` +
+                (info.can_self_update ? "Click the green Update button again to install & restart." : "Download latest installer from GitHub Releases.");
+            } else {
+              btn.className = "pill pill-btn";
+              btn.textContent = `Up to date (v${info.current_version})`;
+              $("diagLog").textContent = `Taito Cab Studio v${info.current_version} is up to date (${info.release_url}).`;
+            }
+          } catch (err) {
+            btn.textContent = "Updates";
+            $("diagLog").textContent = `Update check error: ${err.message || err}`;
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      }
+
+      if ($("btnQuitApp")) {
+        $("btnQuitApp").addEventListener("click", async () => {
+          $("btnQuitApp").disabled = true;
+          $("gameBanner").textContent = "Stopping controller bridge and closing Taito Cab Studio...";
+          try {
+            await api("/api/app/shutdown", {});
+          } catch (_e) {}
+          $("bridgePill").textContent = "Stopped";
+          $("bridgePill").className = "pill";
+          $("gameBanner").textContent = "Taito Cab Studio stopped cleanly. You may close this window.";
+          setTimeout(() => { try { window.close(); } catch (_e) {} }, 250);
+        });
+      }
+
       connectEvents();
     }
 
@@ -4374,6 +4467,13 @@ def make_gui_handler(controller: BridgeController, port: int):
             if path == "/api/setup-check":
                 self._send_json(HTTPStatus.OK, controller.run_setup_check())
                 return
+            if path == "/api/app/info":
+                actual_port = port or int(self.server.server_address[1])
+                self._send_json(HTTPStatus.OK, controller.metadata(actual_port).get("app", {}))
+                return
+            if path == "/api/app/update-check":
+                self._send_json(HTTPStatus.OK, check_for_updates())
+                return
             if path == "/api/events":
                 q = None
                 idle_ticks = 0
@@ -4417,11 +4517,54 @@ def make_gui_handler(controller: BridgeController, port: int):
                     "/api/translate",
                     "/api/translate/config",
                     "/api/retroarch-ai-enable",
+                    "/api/app/update-install",
+                    "/api/app/shutdown",
+                    "/api/app/launch-agent",
+                    "/api/app/open-window",
                 ):
                     self._send_json(
                         HTTPStatus.FORBIDDEN,
                         {"ok": False, "error": "GUI server is locked in view-only mode (--gui-read-only)."},
                     )
+                    return
+                if path == "/api/app/open-window":
+                    actual_port = port or int(self.server.server_address[1])
+                    mode = open_studio_window(f"http://127.0.0.1:{actual_port}/")
+                    self._send_json(HTTPStatus.OK, {"ok": True, "mode": mode})
+                    return
+                if path == "/api/app/launch-agent":
+                    actual_port = port or int(self.server.server_address[1])
+                    enabled = bool(body.get("enabled", True))
+                    res = set_launch_agent_enabled(enabled, gui_port=actual_port)
+                    self._send_json(HTTPStatus.OK, res)
+                    return
+                if path == "/api/app/update-install":
+                    res = install_update_from_release()
+                    self._send_json(HTTPStatus.OK, res)
+                    if res.get("ok") and res.get("restart_required"):
+                        def _delayed_restart() -> None:
+                            time.sleep(0.45)
+                            try:
+                                controller.stop_bridge()
+                                controller.stop_translation()
+                                self.server.shutdown()
+                                self.server.server_close()
+                            except OSError:
+                                pass
+                            restart_current_process()
+
+                        threading.Thread(target=_delayed_restart, daemon=True).start()
+                    return
+                if path == "/api/app/shutdown":
+                    self._send_json(HTTPStatus.OK, {"ok": True, "message": "Shutting down Taito Cab Studio..."})
+
+                    def _delayed_shutdown() -> None:
+                        time.sleep(0.15)
+                        controller.stop_bridge()
+                        controller.stop_translation()
+                        self.server.shutdown()
+
+                    threading.Thread(target=_delayed_shutdown, daemon=True).start()
                     return
                 if path == "/api/start":
                     self._send_json(HTTPStatus.OK, {"ok": True, "state": controller.start_bridge(body)})
@@ -4612,7 +4755,7 @@ def run_gui_server(args: argparse.Namespace) -> int:
         prev_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
 
     if open_browser and os.environ.get("SSH_CONNECTION") is None:
-        threading.Timer(0.25, lambda: webbrowser.open(urls[0])).start()
+        threading.Timer(0.25, lambda: open_studio_window(urls[0])).start()
 
     try:
         server.serve_forever()

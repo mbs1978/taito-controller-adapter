@@ -39,7 +39,30 @@ if (-not (Test-Path $LocalDll) -and -not (Test-Path $SysDll)) {
 }
 
 Write-Host ""
-Write-Host "Setup complete! Launch Taito Cab Studio with:" -ForegroundColor Green
-Write-Host "  $ProjectDir\scripts\Start-Taito-Controller-Adapter.bat"
-Write-Host "Or headless mode:"
-Write-Host "  $ProjectDir\scripts\Start-Taito-Controller-Adapter.bat --headless"
+Write-Host "Installing Start Menu & Desktop shortcuts for Taito Cab Studio (no console window)..." -ForegroundColor Cyan
+$TrayIcoDir = Join-Path $env:LOCALAPPDATA "TaitoControllerAdapter\Logs"
+New-Item -ItemType Directory -Force -Path $TrayIcoDir | Out-Null
+$TrayIco = Join-Path $TrayIcoDir "studio.ico"
+& cmd /c "$PythonCmd `"$ProjectDir\scripts\generate_app_icon.py`" --ico `"$TrayIco`""
+
+$TrayScript = Join-Path $ProjectDir "scripts\Taito-Cab-Studio-Tray.ps1"
+$WshShell = New-Object -ComObject WScript.Shell
+foreach ($ShortcutDir in @(
+    [Environment]::GetFolderPath("Programs"),
+    [Environment]::GetFolderPath("Desktop")
+)) {
+    if ($ShortcutDir -and (Test-Path $ShortcutDir)) {
+        $LnkPath = Join-Path $ShortcutDir "Taito Cab Studio.lnk"
+        $Lnk = $WshShell.CreateShortcut($LnkPath)
+        $Lnk.TargetPath = "powershell.exe"
+        $Lnk.Arguments = "-WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File `"$TrayScript`""
+        $Lnk.WorkingDirectory = $ProjectDir
+        if (Test-Path $TrayIco) { $Lnk.IconLocation = $TrayIco }
+        $Lnk.Description = "Taito Cab Studio system tray & controller adapter"
+        $Lnk.Save()
+    }
+}
+
+Write-Host ""
+Write-Host "Setup complete! Launch 'Taito Cab Studio' from your Start Menu or Desktop shortcut (no console window)," -ForegroundColor Green
+Write-Host "or run from terminal: $ProjectDir\scripts\Start-Taito-Controller-Adapter.bat"
