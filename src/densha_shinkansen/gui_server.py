@@ -2773,10 +2773,13 @@ _INDEX_HTML = r"""<!DOCTYPE html>
                   </div>
                 </div>
               </div>
-              <div class="map-hud-pill" id="mapSignalHud">
-                <svg id="mapSignalIcon" width="20" height="32" viewBox="0 0 20 32" aria-hidden="true"></svg>
-                <div>
-                  <span class="map-hud-sub" id="mapSignalName">Signal Ahead</span>
+              <div class="map-hud-pill" id="mapSignalHud" style="align-items:center;padding:5px 10px 5px 7px">
+                <svg id="mapSignalIcon" width="34" height="58" viewBox="0 0 34 58" style="flex-shrink:0" aria-hidden="true"></svg>
+                <div style="display:flex;flex-direction:column;gap:2px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                    <span class="map-hud-sub" id="mapSignalName">Signal Ahead</span>
+                    <span id="mapSignalDist" style="font-size:0.74rem;font-weight:800;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,0.11);color:#f3faf8">— m</span>
+                  </div>
                   <span id="mapSignalStatus">Green (Proceed) · Clear</span>
                 </div>
               </div>
@@ -3659,27 +3662,60 @@ _INDEX_HTML = r"""<!DOCTYPE html>
       if ($("mapSignalHud") && $("mapSignalIcon")) {
         const aspect = sig.aspect || "proceed";
         $("mapSignalName").textContent = sig.name || "Signal Ahead";
-        $("mapSignalStatus").textContent = sig.status || "Green (Proceed)";
+        if ($("mapSignalDist")) {
+          $("mapSignalDist").textContent = sig.distance_label ? `${sig.distance_label} ahead` : "—";
+        }
+        $("mapSignalStatus").textContent = sig.status || "Proceed (Green) · Clear";
         const sHud = $("mapSignalHud");
         sHud.className = aspect === "stop"
           ? "map-hud-pill overspeed"
           : ((aspect === "caution" || aspect === "restricted" || aspect === "reduced") ? "map-hud-pill approach" : "map-hud-pill curve");
+
+        // Render signal light stand (concrete plinth, striped mast, housing & lit color lamp(s))
+        const standBase =
+          `<ellipse cx="17" cy="55.5" rx="9" ry="1.8" fill="rgba(0,0,0,0.55)" />` +
+          `<rect x="10.5" y="51.5" width="13" height="4" rx="1.2" fill="#4e5d6c" stroke="#8596a8" stroke-width="0.7" />` +
+          `<rect x="15.2" y="31" width="3.6" height="21" fill="#d8e1e8" stroke="#3c4856" stroke-width="0.6" />` +
+          `<rect x="15.2" y="35" width="3.6" height="3.2" fill="#1b222a" />` +
+          `<rect x="15.2" y="41.5" width="3.6" height="3.2" fill="#1b222a" />` +
+          `<rect x="15.2" y="48" width="3.6" height="3.2" fill="#1b222a" />` +
+          `<rect x="11" y="33" width="12" height="1.6" rx="0.6" fill="#6b7b8d" />`;
+
+        const lampSvg = (cy, on, color, glowCol) => {
+          const hood = `<path d="M 13 ${cy - 0.5} A 4 3.5 0 0 1 21 ${cy - 0.5}" fill="none" stroke="#6d7c8e" stroke-width="1.1" />`;
+          if (on) {
+            return (
+              `<circle cx="17" cy="${cy}" r="6.2" fill="${glowCol}" />` +
+              `<circle cx="17" cy="${cy}" r="3.1" fill="${color}" stroke="#ffffff" stroke-width="0.55" />` +
+              `<circle cx="16.1" cy="${cy - 0.9}" r="0.9" fill="rgba(255,255,255,0.85)" />` +
+              hood
+            );
+          }
+          return `<circle cx="17" cy="${cy}" r="2.7" fill="#1b222b" stroke="#2d3846" stroke-width="0.6" />` + hood;
+        };
+
         if (sig.kind === "atc") {
-          const ringCol = aspect === "stop" ? "#e36e65" : (aspect === "proceed" ? "#68c5a8" : "#e6ac56");
+          const lightCol = aspect === "stop" ? "#ff5252" : (aspect === "proceed" ? "#3ef098" : "#ffca3a");
+          const glowCol = aspect === "stop" ? "rgba(255,82,82,0.42)" : (aspect === "proceed" ? "rgba(62,240,152,0.42)" : "rgba(255,202,58,0.42)");
           $("mapSignalIcon").innerHTML =
-            `<circle cx="10" cy="16" r="9" fill="#0c1218" stroke="${ringCol}" stroke-width="2.2" />` +
-            `<text x="10" y="18.5" text-anchor="middle" font-size="6.4" font-weight="800" fill="${ringCol}" font-family="ui-monospace, monospace">${sig.limit_kmh || "ATC"}</text>`;
+            standBase +
+            `<rect x="7.5" y="2.5" width="19" height="30.5" rx="7.5" fill="#0d131a" stroke="#7d8ea1" stroke-width="1.2" />` +
+            lampSvg(10.5, true, lightCol, glowCol) +
+            `<rect x="9.5" y="17.5" width="15" height="11.5" rx="2.5" fill="#141e28" stroke="${lightCol}" stroke-width="1.1" />` +
+            `<text x="17" y="22.1" text-anchor="middle" font-size="4.4" font-weight="700" fill="#9eb2c2" font-family="ui-monospace, monospace">ATC</text>` +
+            `<text x="17" y="27.2" text-anchor="middle" font-size="6.2" font-weight="800" fill="${lightCol}" font-family="ui-monospace, monospace">${sig.limit_kmh || 0}</text>`;
         } else {
           const gOn = aspect === "proceed" || aspect === "reduced";
           const y1On = aspect === "reduced" || aspect === "caution" || aspect === "restricted";
           const y2On = aspect === "restricted";
           const rOn = aspect === "stop";
           $("mapSignalIcon").innerHTML =
-            `<rect x="3" y="1" width="14" height="30" rx="5" fill="#10151c" stroke="#526074" stroke-width="1.2" />` +
-            `<circle cx="10" cy="6.5" r="2.6" fill="${y1On ? "#f5be49" : "#222a33"}" />` +
-            `<circle cx="10" cy="13" r="2.6" fill="${rOn ? "#ef5350" : "#222a33"}" />` +
-            `<circle cx="10" cy="19.5" r="2.6" fill="${gOn ? "#5ce0a8" : "#222a33"}" />` +
-            `<circle cx="10" cy="26" r="2.6" fill="${y2On ? "#f5be49" : "#222a33"}" />`;
+            standBase +
+            `<rect x="8.5" y="1.5" width="17" height="32.5" rx="8.5" fill="#0d131a" stroke="#7d8ea1" stroke-width="1.2" />` +
+            lampSvg(7.2, y1On, "#ffca3a", "rgba(255,202,58,0.42)") +
+            lampSvg(14.0, rOn, "#ff5252", "rgba(255,82,82,0.45)") +
+            lampSvg(20.8, gOn, "#3ef098", "rgba(62,240,152,0.42)") +
+            lampSvg(27.6, y2On, "#ffca3a", "rgba(255,202,58,0.42)");
         }
       }
 

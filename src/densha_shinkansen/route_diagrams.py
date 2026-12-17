@@ -1254,28 +1254,40 @@ def _compute_cab_ahead_status(
         "label": limit_label,
     }
 
-    # Approaching signal aspect, name & status
+    # Approaching signal aspect, name, status & distance to signal stand ahead
     if is_hsr:
         sig_kind = "atc"
         sig_name = "ATC Cab Signal"
-        if not door_lamp and speed_kmh == 0 and atc_limit == 0:
-            aspect, sig_status = "stop", "Stop (ATC 0) · Doors Open"
-        elif effective_limit >= 220:
-            aspect, sig_status = "proceed", f"ATC {effective_limit} · Clear"
-        elif effective_limit >= 120:
-            aspect, sig_status = "reduced", f"ATC {effective_limit} · Reduced"
-        elif effective_limit >= 45:
-            aspect, sig_status = "caution", f"ATC {effective_limit} · Braking"
+        if seg_t < 0.08 or (speed_kmh == 0 and not door_lamp and seg_t < 0.2):
+            sig_dist_m = max(35, round(150 * (1.0 - min(seg_t, 0.19) / 0.20)))
+        elif stop_m <= 2100:
+            sig_dist_m = (stop_m - 300) if stop_m > 300 else max(25, stop_m)
         else:
-            aspect, sig_status = "restricted", f"ATC {effective_limit} · Stop Ctrl"
+            rem = (stop_m - 300) % 1800
+            sig_dist_m = rem if rem > 0 else 1800
+
+        if not door_lamp and speed_kmh == 0 and atc_limit == 0:
+            aspect, sig_status = "stop", "Stop (Red · ATC 0)"
+        elif effective_limit >= 220:
+            aspect, sig_status = "proceed", f"Proceed (Green) · ATC {effective_limit}"
+        elif effective_limit >= 120:
+            aspect, sig_status = "reduced", f"Reduced (Yellow/Green) · ATC {effective_limit}"
+        elif effective_limit >= 45:
+            aspect, sig_status = "caution", f"Caution (Yellow) · ATC {effective_limit}"
+        else:
+            aspect, sig_status = "restricted", f"Restricted (Amber) · ATC {effective_limit}"
     else:
         sig_kind = "color_light"
         if seg_t < 0.16 or (speed_kmh == 0 and not door_lamp):
             sig_name = "Departure Signal"
-        elif stop_m <= 900:
+            sig_dist_m = max(15, round(85 * (1.0 - min(seg_t, 0.17) / 0.18)))
+        elif stop_m <= 760:
             sig_name = "Home Signal"
+            sig_dist_m = (stop_m - 160) if stop_m > 160 else max(15, stop_m)
         else:
             sig_name = "Block Signal"
+            rem = (stop_m - 160) % 600
+            sig_dist_m = rem if rem > 0 else 600
 
         if not door_lamp and speed_kmh == 0 and stop_m <= 30:
             aspect, sig_status = "stop", "Stop (Red) · Doors Open"
@@ -1288,12 +1300,17 @@ def _compute_cab_ahead_status(
         else:
             aspect, sig_status = "proceed", "Proceed (Green) · Clear"
 
+    sig_dist_m = max(0, int(sig_dist_m))
+    sig_dist_label = f"{sig_dist_m / 1000.0:.2f} km" if sig_dist_m >= 1000 else f"{sig_dist_m} m"
+
     signal_ahead = {
         "kind": sig_kind,
         "name": sig_name,
         "aspect": aspect,
         "status": sig_status,
         "limit_kmh": effective_limit,
+        "distance_m": sig_dist_m,
+        "distance_label": sig_dist_label,
     }
     stop_point = {
         "distance_m": stop_m,

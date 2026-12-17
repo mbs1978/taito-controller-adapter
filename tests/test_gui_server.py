@@ -639,7 +639,7 @@ class GuiServerTests(unittest.TestCase):
                     for dup_id in ("gaugeArcVal", "doorLampTile", "trainSubPanel", "trainMeters"):
                         self.assertNotIn(dup_id, page_html)
 
-                    # Live Route Map controls, wheel zoom, terrain, cab stop/speed/signal HUD
+                    # Live Route Map controls, wheel zoom, terrain, cab stop/speed/signal stand HUD
                     for map_tok in (
                         "routeMapCard",
                         "routeMapViewport",
@@ -649,6 +649,8 @@ class GuiServerTests(unittest.TestCase):
                         "mapSpeedAlert",
                         "mapSignalHud",
                         "mapSignalIcon",
+                        "mapSignalDist",
+                        "standBase",
                         "btnMapZoomIn",
                         "btnMapZoomOut",
                         "btnMapReset",
@@ -695,6 +697,8 @@ class GuiServerTests(unittest.TestCase):
                     live_map = controller.snapshot()["map"]
                     self.assertEqual(live_map["speed_limit_ahead"]["alert_level"], "overspeed")
                     self.assertEqual(live_map["signal_ahead"]["limit_kmh"], 65)
+                    self.assertGreater(live_map["signal_ahead"]["distance_m"], 0)
+                    self.assertTrue(live_map["signal_ahead"]["distance_label"])
 
                     with mock.patch.object(
                         gui_server,

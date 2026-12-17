@@ -107,6 +107,9 @@ class RouteMapDiagramTests(unittest.TestCase):
         self.assertEqual(sig.get("name"), "ATC Cab Signal")
         self.assertEqual(sig.get("limit_kmh"), 210)
         self.assertTrue(sig.get("status"))
+        self.assertIsInstance(sig.get("distance_m"), int)
+        self.assertGreater(int(sig["distance_m"]), 0)
+        self.assertTrue(sig.get("distance_label"))
 
         conv_hud = summarize_map_progress(
             yamanote,
@@ -120,6 +123,8 @@ class RouteMapDiagramTests(unittest.TestCase):
         self.assertEqual(conv_sig.get("kind"), "color_light")
         self.assertIn(conv_sig.get("name"), ("Home Signal", "Block Signal", "Departure Signal"))
         self.assertIn(conv_sig.get("aspect"), ("proceed", "reduced", "caution", "restricted", "stop"))
+        self.assertGreater(int(conv_sig.get("distance_m") or 0), 0)
+        self.assertTrue(conv_sig.get("distance_label"))
 
 
 if __name__ == "__main__":
