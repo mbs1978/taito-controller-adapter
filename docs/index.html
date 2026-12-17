@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Taito Controller Adapter · Taito Cab Studio</title>
+  <meta name="description" content="Cross-platform driver, Neo-Zen Cab Studio desktop app, live hardware LEDs & rumble, English route maps with signal stands, JP->EN voice translation, and Tailscale cockpit for Taito Shinkansen & Jet de GO! controllers." />
+  <style>
+    :root {
+      --bg: #080d13;
+      --bg-2: #0e1820;
+      --card: rgba(14, 22, 31, 0.84);
+      --border: rgba(104, 197, 168, 0.22);
+      --text: #eaf3f1;
+      --muted: #98aea9;
+      --accent: #68c5a8;
+      --amber: #e6ac56;
+      --blue: #66b3e6;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(26, 78, 72, 0.34) 0%, transparent 55%),
+        radial-gradient(ellipse at 88% 12%, rgba(36, 62, 92, 0.28) 0%, transparent 52%),
+        linear-gradient(180deg, var(--bg) 0%, #06090e 100%);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #c8f5e8;
+    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 22px; }
+
+    /* Top Nav */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(8, 13, 19, 0.82);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 22px;
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      flex-wrap: wrap;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    /* Buttons */
+    .btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      cursor: pointer;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+    .btn:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.1); text-decoration: none; }
+    .btn.primary {
+      background: linear-gradient(135deg, #52c6a1, #3ba08b);
+      border-color: rgba(132, 245, 206, 0.55);
+      color: #051612;
+      box-shadow: 0 10px 30px rgba(82, 198, 161, 0.25);
+    }
+    .btn.primary:hover { filter: brightness(1.06); }
+
+    /* Hero */
+    .hero { padding: 48px 0 36px; }
+    .banner-frame {
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.58);
+      margin-bottom: 30px;
+      background: #070a0f;
+    }
+    .banner-frame img { width: 100%; height: auto; display: block; }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: center;
+    }
+    @media (max-width: 900px) { .hero-grid { grid-template-columns: 1fr; } }
+    .eyebrow {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: rgba(104, 197, 168, 0.14);
+      border: 1px solid rgba(104, 197, 168, 0.35);
+      color: #9ff0d6;
+      margin-bottom: 14px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4vw, 3.1rem);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      margin-bottom: 14px;
+    }
+    .lead { font-size: 1.08rem; color: var(--muted); max-width: 620px; }
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+    .stat-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.6rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .stat-lbl { font-size: 0.84rem; color: var(--muted); margin-top: 2px; }
+
+    /* Sections */
+    section { padding: 44px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    .sec-head { margin-bottom: 24px; }
+    .sec-head h2 { font-size: clamp(1.45rem, 2.8vw, 2.1rem); letter-spacing: -0.02em; margin-bottom: 6px; }
+    .sec-head p { color: var(--muted); max-width: 720px; }
+
+    /* Demo Showcase */
+    .demo-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+    }
+    .demo-box img {
+      width: 100%;
+      height: auto;
+      border-radius: 12px;
+      display: block;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .caption {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Gallery */
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 920px) { .gallery { grid-template-columns: 1fr; } }
+    .shot {
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      overflow: hidden;
+      cursor: zoom-in;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .shot:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .shot img { width: 100%; aspect-ratio: 16 / 11; object-fit: cover; object-position: top; display: block; }
+    .shot-meta { padding: 14px 16px; }
+    .shot-meta h3 { font-size: 1rem; margin-bottom: 4px; }
+    .shot-meta p { font-size: 0.86rem; color: var(--muted); }
+
+    /* Features */
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 900px) { .features { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 600px) { .features { grid-template-columns: 1fr; } }
+    .feat {
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .feat-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--amber);
+      margin-bottom: 8px;
+    }
+    .feat h3 { font-size: 1.04rem; margin-bottom: 6px; }
+    .feat p { font-size: 0.88rem; color: var(--muted); }
+
+    /* OS Install Tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .tab-btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    .tab-btn.active {
+      background: rgba(104, 197, 168, 0.16);
+      border-color: var(--accent);
+      color: #b7f7e2;
+    }
+    .install-panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .install-panel.active { display: block; }
+    pre {
+      margin: 12px 0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #060a0f;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      color: #cff5e9;
+    }
+    ul.steps { padding-left: 20px; color: var(--muted); display: grid; gap: 8px; }
+    ul.steps strong { color: var(--text); }
+
+    /* Support Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 12px 15px;
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    th { background: rgba(255, 255, 255, 0.04); color: var(--accent); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; }
+    td { color: var(--muted); }
+    td strong { color: var(--text); }
+
+    /* Lightbox */
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 7, 11, 0.92);
+      backdrop-filter: blur(8px);
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img { max-width: 96vw; max-height: 90vh; border-radius: 14px; border: 1px solid var(--border); }
+
+    footer {
+      padding: 34px 0 48px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      font-size: 0.86rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="nav-inner">
+      <div class="brand"><span class="brand-dot"></span> Taito Controller Adapter</div>
+      <div class="nav-links">
+        <a href="#demo">Live Demo</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#features">Features</a>
+        <a href="#systems">Compatibility</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/mbs1978/taito-controller-adapter">GitHub ↗</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <section class="hero" style="border-top:none">
+      <div class="banner-frame">
+        <img src="./assets/promo-banner.png" alt="Taito Controller Adapter — Taito Cab Studio Banner" />
+      </div>
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow">Open-Source Cab Driver &amp; Studio · v0.2.0</span>
+          <h1>Real Taito Train &amp; Flight Hardware on Every Modern Emulator.</h1>
+          <p class="lead">
+            Turn your physical <strong>Taito Shinkansen (<code>TCPP-20011</code>)</strong> and <strong>Jet de GO! (<code>TCPP-20005</code>)</strong>
+            controllers into a complete interactive cab station with real LED gauges, dual rumble, coastal route diagrams,
+            signal light stands, Japanese→English voice translation, and a native terminal-free menu-bar app.
+          </p>
+          <div class="btn-row">
+            <a class="btn primary" href="https://github.com/mbs1978/taito-controller-adapter/releases/latest">Download Release v0.2.0</a>
+            <a class="btn" href="#install">Platform Install Guides</a>
+            <a class="btn" href="#demo">Watch Live Cab Demo</a>
+          </div>
+        </div>
+        <div class="stat-strip">
+          <div class="stat-card">
+            <div class="stat-num">35+ Routes</div>
+            <div class="stat-lbl">English line diagrams, land/sea topography &amp; grade telemetry</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">19 Profiles</div>
+            <div class="stat-lbl">PCSX2, DuckStation, RetroArch, PPSSPP, Dolphin, Switch &amp; PC</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">Zero Deps</div>
+            <div class="stat-lbl">Pure Python 3.11+ Neo-Zen Studio + Native OS Menu-Bar / Tray</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">5 Platforms</div>
+            <div class="stat-lbl">macOS, Windows, Linux/SteamOS, Android Termux &amp; iPadOS PWA</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo">
+      <div class="sec-head">
+        <h2>Interactive Cab &amp; Route Map in Motion</h2>
+        <p>Captured directly from a live Taito Cab Studio session: power/brake handle tracking, 22-bar speedometer, ATC target limit, station boarding, Japanese→English announcements, coastal terrain, and signal stands.</p>
+      </div>
+      <div class="demo-box">
+        <img src="./assets/demo-live-cab.gif" alt="Animated demo of Taito Cab Studio accelerating along Sanyou Shinkansen into Okayama" />
+        <div class="caption">
+          <span>Demo sequence: Departure from Kurashiki → P13 acceleration (258 km/h) → ATC 210/120/70 deceleration → Stop at Okayama (doors open).</span>
+          <span>Live updates via PCSX2 PINE / RetroArch UDP</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots">
+      <div class="sec-head">
+        <h2>Studio Screenshots</h2>
+        <p>Click any screenshot to inspect full-resolution UI details.</p>
+      </div>
+      <div class="gallery">
+        <article class="shot" data-full="./assets/screenshot-studio-shinkansen.png">
+          <img src="./assets/screenshot-studio-shinkansen.png" alt="Taito Cab Studio running Sanyou Shinkansen" />
+          <div class="shot-meta">
+            <h3>Taito Cab Studio — Shinkansen Deck</h3>
+            <p>Physical controller replica with live 7-segment display, 22-LED bar, lower fault lamps, and Sanyou coastal map.</p>
+          </div>
+        </article>
+        <article class="shot" data-full="./assets/screenshot-yamanote-alerts.png">
+          <img src="./assets/screenshot-yamanote-alerts.png" alt="Yamanote Line overspeed alert and signal stand HUD" />
+          <div class="shot-meta">
+            <h3>Live Route Map, Signal Stand &amp; Alerts</h3>
+            <p>Illuminated 4-lamp Japanese signal stand with distance countdown, overspeed alert, curve/grade indicators, and passenger load.</p>
+          </div>
+        </article>
+        <article class="shot" data-full="./assets/screenshot-cockpit-view.png">
+          <img src="./assets/screenshot-cockpit-view.png" alt="Remote Tailscale Cockpit View for iPad and second monitors" />
+          <div class="shot-meta">
+            <h3>Tailscale Cockpit View (<code>/?view=1</code>)</h3>
+            <p>Distraction-free secondary display for iPadOS, Android tablets, or remote laptops over LAN and Tailscale.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="sec-head">
+        <h2>Built for Authentic Cab Immersion</h2>
+        <p>Everything from hardware USB output reports to screen-reading Japanese rail translation works out of the box.</p>
+      </div>
+      <div class="features">
+        <div class="feat">
+          <span class="feat-tag">Hardware Feedback</span>
+          <h3>Real USB LEDs, ATC &amp; Rumble</h3>
+          <p>Drives the physical 7-segment speedometer, ATC digits, 22-bar gauge, 10-LED approach meter, door lock lamp, fault lamps, and L/R handle rumble motors.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-tag">Native App Experience</span>
+          <h3>No Terminal Required + Tray Menu</h3>
+          <p>Launch straight from macOS Menu Bar (<code>Taito Cab Studio.app</code>), Windows System Tray, or Linux Desktop Menu with 1-click GitHub self-updates and clean quit.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-tag">Cartography &amp; Signaling</span>
+          <h3>Land Topography &amp; Signal Stands</h3>
+          <p>Zoomable English diagrams for 35+ routes with bays, islands, bridges, stop-point distance, overspeed alerts, grade/curve HUD, and signal stands.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-tag">Accessibility</span>
+          <h3>Japanese → English Voice Translator</h3>
+          <p>Built-in glossary + live OCR window capture and RetroArch AI Service overlay (<code>:4404</code>) with selectable OS text-to-speech voices and playback speed.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-tag">Multi-Emulator</span>
+          <h3>Auto-Detect Across Cores</h3>
+          <p>Automatically detects running PCSX2 ELF/PINE titles, DuckStation (<code>DDGoController</code> &amp; standard pad), RetroArch cores, PPSSPP, Dolphin, and Flight Sims.</p>
+        </div>
+        <div class="feat">
+          <span class="feat-tag">Tailscale Ready</span>
+          <h3>Second-Screen Cockpit &amp; PWA</h3>
+          <p>Stream telemetry securely over Tailscale MagicDNS or local Wi-Fi to iPadOS, iOS, Steam Deck, or another desktop using <code>/?view=1</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="systems">
+      <div class="sec-head">
+        <h2>Controller &amp; Emulator Matrix</h2>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Platform / Host OS</th><th>Hardware Driver</th><th>Virtual Controller Output</th><th>Supported Games &amp; Emulators</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>macOS</strong></td>
+            <td><code>libusb</code> (<code>0ae4:0005</code>) + IOKit HID</td>
+            <td>OpenJoystickDriver (<code>ojd</code>)</td>
+            <td>PCSX2 (PINE LEDs/rumble), DuckStation, RetroArch, PPSSPP, OpenBVE</td>
+          </tr>
+          <tr>
+            <td><strong>Windows 10 / 11</strong></td>
+            <td>WinUSB (Zadig) + <code>libusb-1.0.dll</code> + <code>winmm</code></td>
+            <td>ViGEmBus (<code>vgamepad</code>: Xbox 360 / DS4)</td>
+            <td>PCSX2, DuckStation, RetroArch, JR East Train Sim, Train Sim World, MSFS</td>
+          </tr>
+          <tr>
+            <td><strong>Linux / SteamOS</strong></td>
+            <td><code>libusb-1.0</code> + <code>udev</code> rules + <code>evdev</code></td>
+            <td><code>/dev/uinput</code> (pure Python)</td>
+            <td>PCSX2, DuckStation, RetroArch, RPCS3 (<em>Railfan</em>), Dolphin, Flycast</td>
+          </tr>
+          <tr>
+            <td><strong>Android (Termux)</strong></td>
+            <td>USB-C OTG (<code>termux-usb</code>)</td>
+            <td>RetroArch Network Gamepad (UDP <code>55400</code>)</td>
+            <td>RetroArch Android (PS1, PSP, N64, Dreamcast, Saturn, Arcade)</td>
+          </tr>
+          <tr>
+            <td><strong>iPadOS / iOS</strong></td>
+            <td>Host-bridged over LAN / Tailscale</td>
+            <td>RetroArch Network Gamepad + Web PWA</td>
+            <td>Full-screen Safari Cockpit HUD (<code>/?view=1</code>) + RetroArch iOS</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="install">
+      <div class="sec-head">
+        <h2>Installation Instructions</h2>
+        <p>Choose your operating system below or download pre-built archives from <a href="https://github.com/mbs1978/taito-controller-adapter/releases/latest">GitHub Releases</a>.</p>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="macos">macOS (.app Menu Bar)</button>
+        <button class="tab-btn" data-tab="windows">Windows (Tray App)</button>
+        <button class="tab-btn" data-tab="linux">Linux / SteamOS</button>
+        <button class="tab-btn" data-tab="android">Android (Termux)</button>
+        <button class="tab-btn" data-tab="ios">iPadOS / iOS / Tailscale</button>
+      </div>
+
+      <div class="install-panel active" id="tab-macos">
+        <ul class="steps">
+          <li><strong>1. Install Homebrew dependencies:</strong> <code>brew install python libusb</code></li>
+          <li><strong>2. Install OpenJoystickDriver:</strong> Install <a href="https://github.com/OpenJoystickDriver/OpenJoystickDriver/releases">OpenJoystickDriver</a>, run <em>Settings → Advanced → Install Command-Line Tool</em> (<code>ojd</code>), and grant access:</li>
+        </ul>
+        <pre>ojd access enable
+ojd access grant --token densha --scope control
+mkdir -p ~/.config/taito-shinkansen &amp;&amp; chmod 700 ~/.config/taito-shinkansen
+printf '%s\n' 'PASTE_TOKEN_HERE' &gt; ~/.config/taito-shinkansen/ojd_token &amp;&amp; chmod 600 ~/.config/taito-shinkansen/ojd_token</pre>
+        <ul class="steps">
+          <li><strong>3. Install the terminal-free macOS Menu Bar <code>.app</code> &amp; RetroArch autoconfigs:</strong></li>
+        </ul>
+        <pre>git clone https://github.com/mbs1978/taito-controller-adapter.git
+cd taito-controller-adapter
+./scripts/install-macos-app.sh
+PYTHONPATH=src python3 -m densha_shinkansen retroarch-config --install</pre>
+        <p style="color:var(--muted);font-size:0.9rem">Open <strong>Taito Cab Studio</strong> from <code>/Applications</code> or Spotlight — no Terminal window opens.</p>
+      </div>
+
+      <div class="install-panel" id="tab-windows">
+        <ul class="steps">
+          <li><strong>1. Install Python 3.11+</strong> (check <em>Add python.exe to PATH</em>) and install <a href="https://github.com/nefarius/ViGEmBus/releases">ViGEmBus</a>.</li>
+          <li><strong>2. Bind Shinkansen (<code>0AE4:0005</code>) to WinUSB</strong> using <a href="https://zadig.akeo.ie/">Zadig</a> and copy <code>libusb-1.0.dll</code> into <code>src\densha_shinkansen\</code>.</li>
+          <li><strong>3. Run Windows setup</strong> to install <code>vgamepad</code> + Start Menu &amp; Desktop tray shortcuts:</li>
+        </ul>
+        <pre>powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1</pre>
+        <p style="color:var(--muted);font-size:0.9rem">Launch <strong>Taito Cab Studio</strong> from your Start Menu or Desktop shortcut for silent system-tray operation.</p>
+      </div>
+
+      <div class="install-panel" id="tab-linux">
+        <ul class="steps">
+          <li><strong>1. Install Python 3.11+ &amp; libusb:</strong> <code>sudo apt install python3 libusb-1.0-0</code> (or <code>dnf</code> / <code>pacman</code>).</li>
+          <li><strong>2. Configure <code>udev</code>, <code>/dev/uinput</code>, and install the Desktop App Launcher:</strong></li>
+        </ul>
+        <pre>chmod +x scripts/install-linux.sh scripts/run-linux.sh
+./scripts/install-linux.sh
+PYTHONPATH=src python3 -m densha_shinkansen retroarch-config --install</pre>
+        <p style="color:var(--muted);font-size:0.9rem">Launch <strong>Taito Cab Studio</strong> directly from your desktop app menu (<code>Terminal=false</code>).</p>
+      </div>
+
+      <div class="install-panel" id="tab-android">
+        <ul class="steps">
+          <li><strong>1. Enable RetroArch Network Gamepad</strong> (<code>Settings → Network → Network Gamepad = ON</code>, UDP <code>55400</code>).</li>
+          <li><strong>2. In Termux with USB-C OTG:</strong></li>
+        </ul>
+        <pre>pkg install python libusb termux-api
+./scripts/termux-shinkansen.sh gui</pre>
+      </div>
+
+      <div class="install-panel" id="tab-ios">
+        <ul class="steps">
+          <li><strong>1. Keep Taito Cab Studio running</strong> on your Mac, Windows PC, or Linux host (Menu Bar / Tray / <code>headless</code>).</li>
+          <li><strong>2. Expose HTTPS PWA over Tailscale (optional):</strong> <code>./scripts/tailscale-serve.sh</code></li>
+          <li><strong>3. On iPad or iPhone:</strong> Open <code>http://&lt;TAILSCALE_OR_LAN_IP&gt;:8765/?view=1</code> in Safari and tap <strong>Share → Add to Home Screen</strong>.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span><strong>Taito Controller Adapter</strong> · MIT License · Independent open-source community project</span>
+    <span><a href="https://github.com/mbs1978/taito-controller-adapter">GitHub Repository</a> · <a href="https://github.com/mbs1978/taito-controller-adapter/releases">Releases</a></span>
+  </footer>
+
+  <div class="lightbox" id="lightbox" aria-hidden="true">
+    <img id="lightboxImg" src="" alt="Expanded Screenshot" />
+  </div>
+
+  <script>
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".install-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${key}`));
+      });
+    });
+
+    const lb = document.getElementById("lightbox");
+    const lbImg = document.getElementById("lightboxImg");
+    document.querySelectorAll(".shot").forEach((card) => {
+      card.addEventListener("click", () => {
+        lbImg.src = card.dataset.full || card.querySelector("img").src;
+        lb.classList.add("open");
+      });
+    });
+    lb.addEventListener("click", () => lb.classList.remove("open"));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") lb.classList.remove("open"); });
+  </script>
+</body>
+</html>

@@ -1,115 +1,73 @@
-# Taito Controller Adapter
+<div align="center">
 
-Cross-platform driver, **Taito Cab Studio** (Neo-Zen Web/PWA GUI), virtual gamepad bridge, RetroArch integration, and live telemetry sync for:
-1. **Taito *Densha de GO!* Shinkansen Controller (`TCPP-20011`, USB `0ae4:0005`)** — across **PCSX2**, **RetroArch**, and **every console/arcade/PC train simulator system**.
-2. **Taito *Jet de GO!* PS1 Controller (`TCPP-20005` via PS1-to-USB Dongle)** — for the ***Jet de GO!* series** (PS1, PS2, PSP) and **flight simulator games** across RetroArch, PCSX2, PPSSPP, Dolphin, and PC/Mac flight sims.
+![Taito Controller Adapter — Taito Cab Studio Promotional Banner](docs/assets/promo-banner.png)
 
-Supported host platforms: **macOS**, **Windows**, **Linux**, and **Android** (with an installable **Neo-Zen Web/PWA GUI** accessible on **iPadOS & iOS** over LAN Wi-Fi).
+# Taito Controller Adapter · Taito Cab Studio
 
----
+**Turn physical Taito *Densha de GO!* (`TCPP-20011`) and *Jet de GO!* (`TCPP-20005`) hardware into a full interactive cab cockpit across macOS, Windows, Linux, Android, and iPadOS/iOS.**
 
-## Taito Cab Studio (Neo-Zen Web/PWA GUI)
+[![Release](https://img.shields.io/github/v/release/mbs1978/taito-controller-adapter?color=68c5a8&label=Release)](https://github.com/mbs1978/taito-controller-adapter/releases/latest)
+[![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android%20%7C%20iPadOS-e6ac56)](#download-per-platform-packages)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-66b3e6)](#quick-start)
+[![License](https://img.shields.io/badge/License-MIT-9fb2ae)](LICENSE)
 
-Launch **Taito Cab Studio** (zero-dependency Neo-Zen GUI dashboard with soft state-reactive mood colors, live SVG speedometer dial, 22-bar gauge, ATC limit & 10-LED approach bar, door lock lamp `戸閉`, 8 lower Shinkansen fault/status lamps & 16-car formation bar `1U–4U`, L/R rumble indicators, 13-notch power & 8-notch brake meters, *Jet de Go!* yoke attitude & thrust view, game-title & auto-detect selector, and Tailscale/LAN connection controls):
+[**Interactive Promotional Page (`docs/index.html`)**](https://mbs1978.github.io/taito-controller-adapter/) · [**Download Latest Release**](https://github.com/mbs1978/taito-controller-adapter/releases/latest) · [**Quick Start**](#quick-start)
 
-```bash
-PYTHONPATH=src python3 -m densha_shinkansen gui
-```
-
-- **Windows / macOS / Linux:** Double-click `Start Taito Controller Adapter.command` (macOS) or `scripts\Start-Taito-Controller-Adapter.bat` (Windows), or run `gui` in terminal to open `http://127.0.0.1:8765`.
-- **Android:** Run inside Termux with USB OTG (`./scripts/termux-shinkansen.sh gui`) and open `http://127.0.0.1:8765` in Chrome/Android browser (or install as PWA).
-- **iPadOS & iOS:** Apple blocks direct non-MFi USB device claims (`0ae4:0005`) on iOS/iPadOS. Connect the controller to your Mac/PC/Linux/Android host, then open the printed LAN URL (`http://<HOST_IP>:8765`) in Safari on iPad/iPhone and tap **Share → Add to Home Screen** for a full-screen Neo-Zen companion dashboard and profile switcher (also works with RetroArch iOS via **Network Gamepad** UDP `55400`).
-- **Tailscale (View from Another Machine Anywhere):** Because the GUI server binds to `0.0.0.0:8765` (or use `--gui-host tailscale` to bind only to your Tailscale IPv4), any machine on your Tailscale tailnet (Windows, macOS, Linux, Android, iPadOS, iOS) can open the **Tailscale IP** (`http://100.x.y.z:8765`) or **MagicDNS URL** (`http://<machine>.ts.net:8765`) printed on startup:
-  - The built-in **Connection & Tailscale Interface** lists this host's Tailscale/MagicDNS/LAN options, active viewer count, and online Tailscale peers (with one-click buttons to switch which host the UI connects to or set a Tailscale device as your **RetroArch Target IP**).
-  - Append `/?view=1` for a distraction-free **Cockpit View** (full-width speedometer, ATC bar, door lamp, and notch gauges).
-  - Pass `--gui-read-only` to prevent remote browsers from changing profiles or stopping the bridge.
-  - Optional HTTPS PWA access over Tailscale: run `tailscale serve --bg 8765` on the controller host and open `https://<machine>.ts.net`.
-
-*(The classic terminal menu remains available via `PYTHONPATH=src python3 -m densha_shinkansen menu`.)*
-
-### Headless & Background Mode
-
-Run without opening a browser window (auto-detects your running emulator/game, switches automatically as you change games, and handles `SIGTERM`/`SIGINT` cleanly for SSH, Linux servers, SteamOS, or launchd/systemd):
-
-```bash
-# Headless bridge + remote Taito Cab Studio web/Tailscale telemetry (no browser popup)
-PYTHONPATH=src python3 -m densha_shinkansen headless
-# Equivalent using gui flags:
-PYTHONPATH=src python3 -m densha_shinkansen gui --headless
-
-# Pure headless bridge daemon with no HTTP server at all
-PYTHONPATH=src python3 -m densha_shinkansen headless --no-gui
-```
-
-You can also pass `--headless` to `Start Taito Controller Adapter.command` (or `scripts\Start-Taito-Controller-Adapter.bat --headless`).
+</div>
 
 ---
 
-## Architecture & Platform Backends
+## Live Cab & Route Map Demo
 
-| Host OS | Hardware Input | Virtual Gamepad Output |
+*Captured directly from a live **Taito Cab Studio** session — real power/brake notch tracking, 22-LED speedometer, ATC limit targets, Japanese→English spoken translation, station boarding, coastal topography, stop-point countdown, and approaching signal stands.*
+
+![Live Taito Cab Studio Shinkansen Run Demo](docs/assets/demo-live-cab.gif)
+
+---
+
+## Studio Screenshots
+
+| Full Shinkansen Cab & Coastal Map | Live Signal Stand, Stop Point & Speed Alerts | Tailscale / iPad Cockpit View (`/?view=1`) |
 |---|---|---|
-| **macOS** | `libusb-1.0` (`0ae4:0005`) + `IOKit` HID (PS1-USB dongle) | [OpenJoystickDriver (OJD)](https://github.com/OpenJoystickDriver/OpenJoystickDriver) |
-| **Linux** | `libusb-1.0` (`0ae4:0005`) + `/dev/input/event*` (PS1-USB dongle) | `/dev/uinput` (pure Python, zero pip deps) |
-| **Windows** | `libusb-1.0.dll` (`0ae4:0005` via Zadig WinUSB) + `winmm` (PS1-USB dongle) | `ViGEmBus` via `vgamepad` (Xbox 360 / DualShock 4) |
-| **Android** | Termux `termux-usb` (`--usb-fd` + `libusb_wrap_sys_device`), or LAN bridge from Mac/PC | RetroArch Network Gamepad (`--backend retroarch-udp`, UDP port `55400`, no root), or `/dev/uinput` if rooted |
+| ![Taito Cab Studio Shinkansen View](docs/assets/screenshot-studio-shinkansen.png) | ![Yamanote Overspeed & Signal Stand HUD](docs/assets/screenshot-yamanote-alerts.png) | ![Remote Tailscale Cockpit View](docs/assets/screenshot-cockpit-view.png) |
+| Full controller replica deck, real 7-segment display, lower fault panel, and San'you coastline map. | 4-lamp Japanese signal stand with distance ahead, overspeed alarm, grade/curve HUD, and passenger load. | Distraction-free secondary display streamed over Tailscale or LAN Wi-Fi (`?view=1`). |
 
 ---
 
-## Supported Systems & Profiles
+## Why Taito Controller Adapter?
 
-Run `PYTHONPATH=src python3 -m densha_shinkansen profiles` or use the launcher (`Start Taito Controller Adapter.command` on macOS).
-
-### Train Simulator Profiles (Shinkansen `0ae4:0005`)
-- **`pcsx2-shinkansen`** *(default)* — PS2 PCSX2 **Train Controller → Shinkansen** (`N..P13`, `Release..B7..EB`) + **PINE** 7-segment speedometer, ATC limit, 22-LED speed bar, 10-LED limit approach bar, door lamp, and left/right handle rumble.
-- **`pcsx2-type2`** — PS2 PCSX2 **Train Controller → Type 2** (*Densha de Go! 3*, *Train Simulator + Densha de Go! Tokyo Kyukou*; rescales 14P/9B → 6P/10B).
-- **`retroarch-ps1`** — PS1 RetroArch (`Beetle PSX`, `SwanStation`, `PCSX ReARMed`) & DuckStation standard pad (*Densha de Go! 1, 2, Nagoya, Pro*, *Kisha de Go!*, *The Train*).
-- **`duckstation-native`** — DuckStation standalone `Densha de Go!` analog axis mode.
-- **`retroarch-psp`** — PSP RetroArch (`PPSSPP`) & PPSSPP standalone (*Densha de Go! Pocket* series, *Final*, *Tokyo Kyukou*).
-- **`retroarch-n64`** — N64 RetroArch (`Mupen64Plus-Next`, `ParaLLEl N64`) (*Densha de Go! 64*).
-- **`retroarch-dreamcast`** — Dreamcast RetroArch / Standalone (`Flycast`) (*Densha de Go! 2 Kousoku-hen 3000-bandai*).
-- **`retroarch-saturn`** — Sega Saturn RetroArch (`Beetle Saturn`, `Kronos`, `Yabause`) (*Densha de Go! EX*).
-- **`retroarch-wii`** — Wii RetroArch / Standalone (`Dolphin`) (*Densha de Go! Shinkansen EX*).
-- **`retroarch-ds`** — Nintendo DS RetroArch (`melonDS`, `DeSmuME`) (*Showa Yamanote*).
-- **`retroarch-mame`** / **`retroarch-mame-analog`** — Arcade MAME (*Densha de Go! 1, EX, 2, 3* via step Inc/Dec or analog axes).
-- **`retroarch-lrps2`** — RetroArch `LRPS2` & Ongakukan *Train Simulator* DualShock 2 step mode.
-- **`rpcs3-railfan`** — PS3 `RPCS3` (*Railfan*).
-- **`switch-yamanote`** — Switch / Ryujinx / Eden (*Densha de Go!! Hashirou Yamanote Sen* dual-stick mode).
-- **`pc-trainsim`** — *OpenBVE*, *BVE Trainsim*, *JR East Train Simulator*, *Train Sim World*.
-
-### Flight Simulator Profiles (*Jet de GO!* PS1 Controller via PS1-to-USB Dongle)
-- **`jet-ps1`** — PS1 *Jet de Go! Let's Go By Airliner* (RetroArch `Beetle PSX` / `SwanStation`, DuckStation).
-- **`jet-ps2`** — PS2 *Jet de Go! 2* (PCSX2, RetroArch `LRPS2`).
-- **`jet-psp`** — PSP *Jet de Go! Pocket* (RetroArch / Standalone `PPSSPP`).
-- **`flight-sim`** — Universal Flight Simulator profile (*Pilotwings*, *Ace Combat*, *Sky Odyssey*, *Aerowings*, *After Burner*, *FlightGear*, *X-Plane*, *MSFS*).
+- **Real Hardware Feedback:** Drives the Shinkansen controller's physical 7-segment speedometer & ATC display, 22-bar speed meter, 10-LED limit approach bar, door lock lamp (`戸閉`), 8 lower Shinkansen fault lamps (`1U–4U`), and left/right handle rumble motors.
+- **No Terminal Window Needed:** Ships with a native **macOS Menu Bar `.app`** (`Taito Cab Studio.app`), **Windows System Tray** applet, and **Linux `.desktop`** launcher with 1-click GitHub updates and clean exit.
+- **Interactive English Route Maps:** 35+ routes with coastlines, bays, islands, bridges, mouse-wheel zoom, click-to-jump stations, stop-point countdown, speed-limit alerts, grade/curvature HUD, and signal light stands.
+- **Live Japanese → English Translator & Voice:** Captures emulator screens or runs a local RetroArch AI Service (`:4404`) with rail/flight glossaries and selectable text-to-speech voices.
+- **Zero-Config Emulator Auto-Detect:** Detects PCSX2 ELF/PINE titles, DuckStation (`DDGoController` & standard pad), RetroArch cores, PPSSPP, Dolphin, RPCS3, Flycast, and PC/Mac simulators.
+- **Remote Tailscale Cockpit:** Built-in Tailscale IP / MagicDNS discovery and `--gui-read-only` mode so iPad, phone, or a second computer acts as a real cab instrument cluster.
 
 ---
 
 ## Download Per-Platform Packages
 
-Pre-built, self-contained bundles (each containing its platform-specific `INSTALL.md`, launchers, and source) are published on **[GitHub Releases](https://github.com/mbs1978/taito-controller-adapter/releases)** — or can be generated locally with `python3 scripts/build_packages.py`:
+Pre-built bundles with platform launchers, icons, and setup guides are published on **[GitHub Releases](https://github.com/mbs1978/taito-controller-adapter/releases)** — or can be generated locally with `python3 scripts/build_packages.py`.
 
 | Platform | Package Archive | Included Launcher & Setup | Guide |
 |---|---|---|---|
-| **macOS** | `taito-controller-adapter-<ver>-macos.tar.gz` | `Start Taito Controller Adapter.command`, `scripts/tailscale-serve.sh` | [INSTALL-macOS.md](docs/INSTALL-macOS.md) |
-| **Windows** | `taito-controller-adapter-<ver>-windows.zip` | `scripts\Start-Taito-Controller-Adapter.bat`, `scripts\install-windows.ps1` | [INSTALL-Windows.md](docs/INSTALL-Windows.md) |
-| **Linux / SteamOS** | `taito-controller-adapter-<ver>-linux.tar.gz` | `scripts/install-linux.sh`, `scripts/run-linux.sh`, `udev/99-taito-shinkansen.rules` | [INSTALL-Linux.md](docs/INSTALL-Linux.md) |
+| **macOS** | `taito-controller-adapter-<ver>-macos.tar.gz` | `scripts/install-macos-app.sh` (native Menu Bar `.app`), `Start Taito Controller Adapter.command`, `scripts/tailscale-serve.sh` | [INSTALL-macOS.md](docs/INSTALL-macOS.md) |
+| **Windows** | `taito-controller-adapter-<ver>-windows.zip` | `scripts\install-windows.ps1`, `scripts\Taito-Cab-Studio-Tray.ps1`, `scripts\Start-Taito-Controller-Adapter.bat` | [INSTALL-Windows.md](docs/INSTALL-Windows.md) |
+| **Linux / SteamOS** | `taito-controller-adapter-<ver>-linux.tar.gz` | `scripts/install-linux.sh` (`.desktop` + `udev`), `scripts/taito-cab-tray.py`, `scripts/run-linux.sh` | [INSTALL-Linux.md](docs/INSTALL-Linux.md) |
 | **Android (Termux)** | `taito-controller-adapter-<ver>-android-termux.tar.gz` | `scripts/termux-shinkansen.sh` (USB-C OTG + UDP `55400`) | [INSTALL-Android.md](docs/INSTALL-Android.md) |
 | **iPadOS & iOS** | `taito-controller-adapter-<ver>-ios-ipados-pwa.zip` | Safari PWA cockpit (`?view=1`) + RetroArch Network Gamepad guide | [INSTALL-iOS-iPadOS.md](docs/INSTALL-iOS-iPadOS.md) |
-
-*(Or clone directly with `git clone https://github.com/mbs1978/taito-controller-adapter.git`.)*
 
 ---
 
 ## Quick Start
 
-### 1. macOS
+### 1. macOS *(Native Menu Bar App — No Terminal Window)*
 *(Full guide: [docs/INSTALL-macOS.md](docs/INSTALL-macOS.md))*
-1. Install dependencies:
+1. Install Homebrew dependencies:
    ```bash
    brew install python libusb
    ```
-2. Install [OpenJoystickDriver](https://github.com/OpenJoystickDriver/OpenJoystickDriver/releases) into `/Applications`, install the `ojd` CLI (**Settings → Advanced → Install Command-Line Tool**), and enable the local endpoint:
+2. Install [OpenJoystickDriver](https://github.com/OpenJoystickDriver/OpenJoystickDriver/releases) into `/Applications`, install the `ojd` CLI (**Settings → Advanced → Install Command-Line Tool**), and save your token:
    ```bash
    ojd access enable
    ojd access grant --token densha --scope control
@@ -117,63 +75,80 @@ Pre-built, self-contained bundles (each containing its platform-specific `INSTAL
    printf '%s\n' 'PASTE_TOKEN_HERE' > ~/.config/taito-shinkansen/ojd_token
    chmod 600 ~/.config/taito-shinkansen/ojd_token
    ```
-3. Double-click **`Start Taito Controller Adapter.command`** in Finder to open the Neo-Zen GUI (or run from Terminal):
+3. Build and install **`Taito Cab Studio.app`** into `/Applications` (plus RetroArch autoconfigs):
    ```bash
-   PYTHONPATH=src python3 -m densha_shinkansen gui
-   ```
-   *(Or use `menu` instead of `gui` for the terminal-only menu.)*
-4. Export/install RetroArch autoconfig & remap files:
-   ```bash
+   git clone https://github.com/mbs1978/taito-controller-adapter.git
+   cd taito-controller-adapter
+   ./scripts/install-macos-app.sh
    PYTHONPATH=src python3 -m densha_shinkansen retroarch-config --install
    ```
+   Open **Taito Cab Studio** from `/Applications` or Spotlight — it runs quietly in your **macOS Menu Bar** with 1-click Start/Stop, Open Studio Window, Tailscale URL copy, Launch at Login, and GitHub Updates.
 
-### 2. Linux
+### 2. Windows *(Silent System Tray App)*
+*(Full guide: [docs/INSTALL-Windows.md](docs/INSTALL-Windows.md))*
+1. Install **Python 3.11+** (check *Add python.exe to PATH*) and [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases).
+2. Run [Zadig](https://zadig.akeo.ie/) to bind `TAITO_DENSYA_CON_T02` (`0ae4:0005`) to **WinUSB**, and place `libusb-1.0.dll` in `src\densha_shinkansen\` or `C:\Windows\System32`.
+3. Install `vgamepad` + Start Menu & Desktop tray shortcuts (`Taito-Cab-Studio-Tray.ps1`):
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1
+   ```
+
+### 3. Linux / SteamOS *(Desktop App + `/dev/uinput`)*
 *(Full guide: [docs/INSTALL-Linux.md](docs/INSTALL-Linux.md))*
 ```bash
+chmod +x scripts/install-linux.sh scripts/run-linux.sh
 ./scripts/install-linux.sh
-./scripts/run-linux.sh
+PYTHONPATH=src python3 -m densha_shinkansen retroarch-config --install
 ```
+Launch **Taito Cab Studio** from your desktop app menu (`Terminal=false`), or run `./scripts/run-linux.sh --headless`.
 
-### 3. Windows
-*(Full guide: [docs/INSTALL-Windows.md](docs/INSTALL-Windows.md))*
-1. Install Python 3.11+ and `vgamepad` (which installs ViGEmBus) via `.\scripts\install-windows.ps1` or:
-   ```powershell
-   pip install vgamepad
-   ```
-2. Use [Zadig](https://zadig.akeo.ie/) to bind `TAITO_DENSYA_CON_T02` (`0ae4:0005`) to **WinUSB**, and place `libusb-1.0.dll` in `src\densha_shinkansen\` or `C:\Windows\System32\`.
-3. Run `scripts\Start-Taito-Controller-Adapter.bat` (or `python -m densha_shinkansen gui`).
-
-### 4. Android (RetroArch)
-*(Full guide: [docs/INSTALL-Android.md](docs/INSTALL-Android.md))*
-Two options (no root required):
-- **Direct USB OTG in Termux:**
-  1. In RetroArch Android, enable **Settings → Network → Network Gamepad** (port `55400`).
-  2. In Termux: `pkg install python libusb termux-api`
-  3. Run:
-     ```bash
-     ./scripts/termux-shinkansen.sh retroarch-ps1 127.0.0.1
-     ```
-- **LAN Bridge from macOS / Windows / Linux:**
-  Run on your computer pointing at your Android device's IP:
-  ```bash
-  PYTHONPATH=src python3 -m densha_shinkansen bridge --profile retroarch-ps1 --backend retroarch-udp --retroarch-host <ANDROID_IP> -v
-  ```
-
-### 5. iPadOS & iOS (Companion PWA + Wireless RetroArch)
-*(Full guide: [docs/INSTALL-iOS-iPadOS.md](docs/INSTALL-iOS-iPadOS.md))*
-1. Run Taito Controller Adapter on your USB host (`./scripts/tailscale-serve.sh` or `headless -v`).
-2. Open `https://<your-host>.ts.net/?view=1` (or `http://<HOST_IP>:8765/?view=1`) in **Safari** and tap **Share → Add to Home Screen** for a full-screen cab cockpit display.
-3. Optional: Enable **Network Gamepad** (port `55400`) in RetroArch iOS/iPadOS and point `--backend retroarch-udp --retroarch-host <IPAD_IP>` at your iPad/iPhone.
+### 4. Android (Termux) & iPadOS / iOS (Tailscale PWA)
+- **Android Termux:** Enable RetroArch **Network Gamepad** (`55400`), run `pkg install python libusb termux-api`, then `./scripts/termux-shinkansen.sh gui`. *(See [docs/INSTALL-Android.md](docs/INSTALL-Android.md).)*
+- **iPadOS / iOS:** Keep Taito Cab Studio running on your Mac/PC/Linux host, optionally enable HTTPS via `./scripts/tailscale-serve.sh`, open `http://<TAILSCALE_OR_LAN_IP>:8765/?view=1` in Safari, and tap **Share → Add to Home Screen**. *(See [docs/INSTALL-iOS-iPadOS.md](docs/INSTALL-iOS-iPadOS.md).)*
 
 ---
 
-## Calibrating the *Jet de GO!* PS1-to-USB Dongle
+## Headless, Tailscale & CLI Modes
 
-PS1-to-USB adapters map the *Jet de GO!* yoke and throttle lever to different HID axis indices (`x`, `y`, `z`, `rz`). Run the built-in calibration wizard once:
 ```bash
-PYTHONPATH=src python3 -m densha_shinkansen calibrate-dongle
+# Headless daemon (no browser; auto-detects emulator/game & keeps remote Tailscale HUD active)
+PYTHONPATH=src python3 -m densha_shinkansen headless
+
+# Interactive GUI / specific Tailscale bind / read-only cockpit lock
+PYTHONPATH=src python3 -m densha_shinkansen gui --gui-host tailscale --gui-read-only
+
+# Classic terminal menu or profile listing
+PYTHONPATH=src python3 -m densha_shinkansen menu
+PYTHONPATH=src python3 -m densha_shinkansen profiles
 ```
-This saves `~/.config/taito-shinkansen/jet_dongle.json` and works across macOS (`IOKit`), Linux (`evdev`), and Windows (`winmm`).
+
+---
+
+## Architecture & Supported Systems
+
+| Host OS | Hardware Input | Virtual Gamepad Output |
+|---|---|---|
+| **macOS** | `libusb-1.0` (`0ae4:0005`) + `IOKit` HID (PS1-USB dongle) | [OpenJoystickDriver (OJD)](https://github.com/OpenJoystickDriver/OpenJoystickDriver) |
+| **Linux** | `libusb-1.0` (`0ae4:0005`) + `/dev/input/event*` (PS1-USB dongle) | `/dev/uinput` (pure Python, zero pip deps) |
+| **Windows** | `libusb-1.0.dll` (`0ae4:0005` via Zadig WinUSB) + `winmm` (PS1-USB dongle) | `ViGEmBus` via `vgamepad` (Xbox 360 / DualShock 4) |
+| **Android** | Termux `termux-usb` (`--usb-fd`) or LAN bridge | RetroArch Network Gamepad (UDP `55400`, no root) |
+
+### Train Simulator Profiles (`TCPP-20011`)
+- **`pcsx2-shinkansen`** *(default)* — PS2 PCSX2 **Train Controller → Shinkansen** (`N..P13`, `Release..B7..EB`) + **PINE** LED/ATC/door/rumble telemetry.
+- **`pcsx2-type2`** — PS2 PCSX2 **Train Controller → Type 2** (*Densha de Go! 3*, *Train Simulator + Tokyo Kyukou*).
+- **`duckstation-native`** / **`retroarch-ps1`** — PS1 DuckStation analog (`DDGoController`) & RetroArch standard pad (*Densha de Go! 1, 2, Nagoya, Pro*, *Kisha de Go!*, *The Train*).
+- **`retroarch-psp`**, **`retroarch-n64`**, **`retroarch-dreamcast`**, **`retroarch-saturn`**, **`retroarch-wii`**, **`retroarch-ds`**, **`retroarch-mame`**, **`retroarch-mame-analog`**, **`retroarch-lrps2`**, **`rpcs3-railfan`**, **`switch-yamanote`**, **`pc-trainsim`** (*OpenBVE*, *JR East Train Simulator*, *Train Sim World*).
+
+### Flight Simulator Profiles (`TCPP-20005` via PS1-USB Dongle)
+- **`jet-ps1`**, **`jet-ps2`**, **`jet-psp`**, and **`flight-sim`** (*Jet de GO! 1/2/Pocket*, *Pilotwings*, *Ace Combat*, *Sky Odyssey*, *FlightGear*, *X-Plane*, *MSFS*).
+
+---
+
+## Promotional Page Usage
+
+The self-contained promotional microsite lives in [`docs/index.html`](docs/index.html) alongside captured banners, screenshots, and the animated GIF demo in [`docs/assets/`](docs/assets/). You can:
+- Serve [`docs/`](docs/) directly via **GitHub Pages** (`Settings → Pages → Deploy from main /docs`) for a hosted landing page at `https://mbs1978.github.io/taito-controller-adapter/`.
+- Open `docs/index.html` locally in any browser or reuse `docs/assets/promo-banner.png`, `docs/assets/demo-live-cab.gif`, and `docs/assets/screenshot-*.png` in release notes and social posts.
 
 ---
 
@@ -182,7 +157,3 @@ This saves `~/.config/taito-shinkansen/jet_dongle.json` and works across macOS (
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
-
-## License
-
-[MIT](LICENSE)
